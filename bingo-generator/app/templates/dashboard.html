@@ -46,7 +46,8 @@
             <li class="assignment">
                 <div>
                     <h3>Bingo sheet {{ item.sheet_id }}</h3>
-                    <p>{{ item.marked|length }} of 25 squares marked</p>
+                    {% if item.schedule_summary %}<p>{{ item.schedule_summary }}</p>{% endif %}
+                    <p>{% if item.progress_locked %}{{ item.evaluation_label }} · Locked{% else %}{{ item.marked|length }} of 25 squares marked{% endif %}</p>
                 </div>
                 <a href="/dashboard/sheet/{{ item.sheet_id }}" aria-label="{{ 'Resume' if item.last_activity_at or item.marked or item.mcq_attempts else 'Open' }} bingo sheet {{ item.sheet_id }}">{{ 'Resume' if item.last_activity_at or item.marked or item.mcq_attempts else 'Open' }}</a>
             </li>

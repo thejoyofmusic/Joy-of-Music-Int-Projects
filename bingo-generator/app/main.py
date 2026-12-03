@@ -19,6 +19,7 @@ import random
 import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
@@ -1161,6 +1162,24 @@ async def update_bingo_preview(token: str, request: Request, db: Session = Depen
     return RedirectResponse(preview.result_url or f"/admin/previews/{token}", status_code=303)
 
 
+def parse_schedule_time(raw: str, zone: ZoneInfo) -> Optional[datetime]:
+    if not raw.strip():
+        return None
+    try:
+        local = datetime.fromisoformat(raw)
+    except ValueError:
+        raise ValueError("Enter a valid opening or closing date and time.") from None
+    if local.tzinfo is not None:
+        raise ValueError("Enter a local date and time in the selected time zone.")
+    aware = local.replace(tzinfo=zone)
+    utc = aware.astimezone(timezone.utc)
+    if utc.astimezone(zone).replace(tzinfo=None) != local:
+        raise ValueError("That time does not exist because of daylight saving time. Choose another time.")
+    if aware.utcoffset() != local.replace(tzinfo=zone, fold=1).utcoffset():
+        raise ValueError("That time occurs twice because of daylight saving time. Choose an unambiguous time.")
+    return utc.replace(tzinfo=None)
+
+
 @app.get("/admin/sheet/{identifier}")
 def admin_sheet_detail(
     identifier: str, request: Request, db: Session = Depends(get_db)
@@ -1177,6 +1196,91 @@ def admin_sheet_detail(
     context = sheet_view(db, sheet)
     context.update({"user": user, "is_admin": True, "assign_error": None})
     return templates.TemplateResponse(request, "sheet_detail.html", context)
+
+
+@app.get("/admin/sheet/{identifier}/progress")
+def edit_student_progress(identifier: str, request: Request, db: Session = Depends(get_db)):
+    user, failure = admin_guard(request, db)
+    if failure:
+        return failure
+    sheet = find_sheet(db, identifier)
+    if sheet is None:
+        return error_page(request, "Sheet not found.", 404, user=user)
+    return templates.TemplateResponse(request, "edit_progress.html", {**sheet_view(db, sheet), "user": user})
+
+
+@app.post("/admin/sheet/{identifier}/progress")
+async def save_student_progress(identifier: str, request: Request, db: Session = Depends(get_db)):
+    user, failure = admin_guard(request, db)
+    if failure:
+        return failure
+    sheet = find_sheet(db, identifier)
+    if sheet is None:
+        return error_page(request, "Sheet not found.", 404, user=user)
+    form = await request.form()
+    statuses = {position: str(form.get(position, "")) for position in (*GRID_POSITIONS, MCQ_POSITION)}
+    whole_status = str(form.get("sheet_status", sheet.evaluation_status))
+    if whole_status not in {"open", "locked", "na", "uncompleted"}:
+        return error_page(request, "Choose a valid sheet status.", 422, user=user)
+    opens_at, closes_at = sheet.opens_at, sheet.closes_at
+    schedule_zone = sheet.schedule_timezone
+    if any(key in form for key in ("opens_at", "closes_at", "schedule_timezone")):
+        schedule_zone = str(form.get("schedule_timezone", schedule_zone))
+        try:
+            zone = ZoneInfo(schedule_zone)
+            opens_at = parse_schedule_time(str(form.get("opens_at", "")), zone)
+            closes_at = parse_schedule_time(str(form.get("closes_at", "")), zone)
+            if opens_at and closes_at and closes_at <= opens_at:
+                raise ValueError("Closing time must be later than opening time.")
+        except ZoneInfoNotFoundError:
+            return error_page(request, "Choose a valid time zone.", 422, user=user)
+        except ValueError as exc:
+            return error_page(request, str(exc), 422, user=user)
+    note = str(form.get("note", "")).strip()
+    if any(value not in {"", "completed", "uncompleted", "na"} for value in statuses.values()) or len(note) > 1000:
+        return error_page(request, "Choose valid statuses and keep the note under 1,000 characters.", 422, user=user)
+    changed = set()
+    clues = None
+    mcq_id = sheet.multiple_choice_question_id
+    if form.get("edit_clues") == "1":
+        clues = {position: str(form.get(f"clue_{position}", "")).strip() for position in GRID_POSITIONS}
+        if any(not text or len(text) > 500 for text in clues.values()):
+            return error_page(request, "Each clue needs between 1 and 500 characters.", 422, user=user)
+        try:
+            mcq_id = int(str(form.get("mcq_id", "")))
+        except ValueError:
+            return error_page(request, "Choose a multiple-choice question.", 422, user=user)
+        if db.get(MultipleChoiceQuestionList, mcq_id) is None:
+            return error_page(request, "Multiple-choice question not found.", 422, user=user)
+        current_clues = sheet_view(db, sheet)["clues_by_position"]
+        changed = {position for position in GRID_POSITIONS if clues[position] != current_clues[position]}
+        if mcq_id != sheet.multiple_choice_question_id:
+            changed.add(MCQ_POSITION)
+    marked = set(sheet.marked)
+    for position, status in statuses.items():
+        if status == "completed":
+            marked.add(position)
+        elif status in {"uncompleted", "na"}:
+            marked.discard(position)
+    marked.difference_update(changed)
+    for position in changed:
+        statuses.pop(position, None)
+    if clues is not None:
+        sheet.clue_overrides = clues
+        sheet.multiple_choice_question_id = mcq_id
+    if MCQ_POSITION in changed:
+        sheet.mcq_attempts = 0
+        sheet.mcq_incorrect_attempts = 0
+        sheet.mcq_wrong_choices = 0
+    sheet.marked_cells = [position for position in GRID_POSITIONS if position in marked]
+    sheet.mcq_solved = MCQ_POSITION in marked
+    sheet.evaluation_statuses = {position: status for position, status in statuses.items() if status}
+    sheet.evaluation_note = note
+    sheet.evaluation_status = whole_status
+    sheet.opens_at, sheet.closes_at = opens_at, closes_at
+    sheet.schedule_timezone = schedule_zone
+    db.commit()
+    return RedirectResponse(f"/admin/sheet/{sheet.sheet_id}?progress_saved=1" + ("" if clues is not None else "#progress"), status_code=303)
 
 
 @app.post("/admin/sheet/{identifier}/duplicate")
@@ -1247,6 +1351,7 @@ async def edit_sheet(identifier: str, request: Request, db: Session = Depends(ge
         sheet.mcq_wrong_choices = 0
         changed.add(MCQ_POSITION)
     sheet.marked_cells = [position for position in sheet.marked if position not in changed]
+    sheet.evaluation_statuses = {position: status for position, status in (sheet.evaluation_statuses or {}).items() if position not in changed}
     sheet.multiple_choice_question_id = mcq_id
     sheet.clue_overrides = clues
     db.commit()
@@ -1648,6 +1753,9 @@ async def dashboard_sheet_state(
     user, sheet, failure = dashboard_sheet(request, db, identifier)
     if failure:
         return failure
+    if sheet.progress_locked and not user.is_admin:
+        return JSONResponse({"error": "This sheet is locked by your teacher: " + sheet.evaluation_label + ". Ask your teacher to reopen it."}, status_code=403)
+
 
     try:
         payload = await request_payload(request)
@@ -1679,6 +1787,13 @@ async def dashboard_sheet_state(
         else:
             marked.append(position)
 
+    for position, status in (sheet.evaluation_statuses or {}).items():
+        if position == MCQ_POSITION:
+            continue
+        if position in marked:
+            marked.remove(position)
+        if status == "completed":
+            marked.append(position)
     sheet.marked_cells = normalize_marked_cells(marked)
     sheet.last_activity_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
@@ -1699,7 +1814,12 @@ async def dashboard_verify(
     user, sheet, failure = dashboard_sheet(request, db, identifier)
     if failure:
         return failure
+    if sheet.progress_locked and not user.is_admin:
+        return JSONResponse({"error": "This sheet is locked by your teacher: " + sheet.evaluation_label + ". Ask your teacher to reopen it."}, status_code=403)
 
+
+    if (sheet.evaluation_statuses or {}).get(MCQ_POSITION) in {"uncompleted", "na"}:
+        return JSONResponse({"error": "Your teacher has set the C3 status. Ask them to reopen it."}, status_code=403)
     if sheet.mcq_solved:
         return JSONResponse({"correct": True, "marked": sheet.marked, "already_solved": True})
 
@@ -1804,6 +1924,9 @@ async def edit_sheet_details(
     user, sheet, failure = viewable_sheet(request, db, identifier)
     if failure:
         return failure
+    if sheet.progress_locked and not user.is_admin:
+        return JSONResponse({"error": "This sheet is locked by your teacher: " + sheet.evaluation_label + ". Ask your teacher to reopen it."}, status_code=403)
+
 
     try:
         form = await request.form()

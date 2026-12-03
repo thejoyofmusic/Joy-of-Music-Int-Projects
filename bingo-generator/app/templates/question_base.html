@@ -52,10 +52,12 @@ legend { font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transfor
 </head>
 <body><main>
 <header><div>Signed in as <strong>{{ user.email }}</strong> (admin)</div><a href="/auth/logout">Sign out</a></header>
+{% block admin_navigation %}
 <nav aria-label="Admin navigation">
-<a href="/admin">Students and sheets</a>
-<a href="/admin/questions" aria-current="page">Question bank</a>
+<a href="/admin"{% if not request.url.path.startswith("/admin/questions") %} aria-current="page"{% endif %}>Students and sheets</a>
+<a href="/admin/questions"{% if request.url.path.startswith("/admin/questions") %} aria-current="page"{% endif %}>Question bank</a>
 </nav>
+{% endblock %}
 {% block content %}{% endblock %}
 </main></body>
 </html>

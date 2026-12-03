@@ -234,6 +234,30 @@ MIGRATIONS: tuple[Migration, ...] = (
             "ALTER TABLE multiple_choice_question_list ADD COLUMN deleted BOOLEAN NOT NULL DEFAULT FALSE",
         ),
     ),
+    Migration(
+        version=15,
+        name="student_progress_evaluation",
+        statements=(
+            "ALTER TABLE bingo_sheet ADD COLUMN evaluation_statuses JSON NOT NULL DEFAULT '{}'",
+            "ALTER TABLE bingo_sheet ADD COLUMN evaluation_note VARCHAR NOT NULL DEFAULT ''",
+        ),
+    ),
+    Migration(
+        version=16,
+        name="whole_sheet_evaluation",
+        statements=(
+            "ALTER TABLE bingo_sheet ADD COLUMN evaluation_status VARCHAR NOT NULL DEFAULT 'open'",
+        ),
+    ),
+    Migration(
+        version=17,
+        name="scheduled_sheet_access",
+        statements=(
+            "ALTER TABLE bingo_sheet ADD COLUMN opens_at TIMESTAMP",
+            "ALTER TABLE bingo_sheet ADD COLUMN closes_at TIMESTAMP",
+            "ALTER TABLE bingo_sheet ADD COLUMN schedule_timezone VARCHAR NOT NULL DEFAULT 'America/Los_Angeles'",
+        ),
+    ),
 )
 
 

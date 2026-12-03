@@ -11,17 +11,19 @@
         <div class="cell label">{{ row }}</div>
         {% for col in ['1', '2', '3', '4', '5'] %}
         {% set pos = row ~ col %}
+        {% set teacher_status = (sheet.evaluation_statuses or {}).get(pos) %}
         {% if pos == 'C3' %}
         <div class="cell free-space{% if 'C3' in marked %} unlocked{% endif %}"
-             id="{{ sheet.sheet_id }}-C3" data-position="C3">{% if 'C3' in marked %}FREE ✓{% else %}FREE{% endif %}</div>
+             id="{{ sheet.sheet_id }}-C3" data-position="C3">{% if teacher_status == 'na' %}N/A{% elif teacher_status == 'uncompleted' %}Uncompleted{% elif 'C3' in marked %}FREE ✓{% else %}FREE{% endif %}</div>
         {% else %}
-        <div class="cell clue{% if pos in marked %} marked{% endif %}{% if can_click %} interactive{% endif %}"
+        <div class="cell clue{% if pos in marked %} marked{% endif %}{% if can_click and not teacher_status %} interactive{% endif %}"
              id="{{ sheet.sheet_id }}-{{ pos }}"
              data-position="{{ pos }}"
              title="{{ clues_by_position.get(pos, '') }}"
-             {% if can_click %}role="button" tabindex="0" aria-pressed="{{ 'true' if pos in marked else 'false' }}"{% endif %}>
+             {% if can_click and not teacher_status %}role="button" tabindex="0" aria-pressed="{{ 'true' if pos in marked else 'false' }}"{% endif %}>
             <span class="coord-badge">{{ pos }}</span>
             <span class="clue-text">{{ clues_by_position.get(pos, '') }}</span>
+            {% if teacher_status %}<span style="font-size:11px;font-weight:700">{{ {'completed': 'Completed', 'uncompleted': 'Uncompleted', 'na': 'N/A'}[teacher_status] }}</span>{% endif %}
         </div>
         {% endif %}
         {% endfor %}
