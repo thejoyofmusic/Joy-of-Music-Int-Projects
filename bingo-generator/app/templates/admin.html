@@ -89,6 +89,17 @@
         .empty { padding: 26px 16px; text-align: center; color: #829ab1; font-size: 13px; }
         .note { margin: 12px 0 0; font-size: 12px; color: #829ab1; line-height: 1.6; }
         .notice { margin: 10px 0 0; padding: 8px 10px; border-radius: 4px; font-size: 13px; background: #fffbea; color: #8d2b0b; border: 1px solid #f0b429; }
+        .search { align-items:flex-end; }
+        .search input[type=search] { align-self:flex-end; }
+        .progress-filter { display:flex; flex-direction:column; gap:4px; }
+        .progress-filter label { font-size:11px; font-weight:700; text-transform:uppercase; color:#627d98; }
+        .progress-filter select { padding:8px; font:inherit; font-size:13px; border:1px solid #cbd2d9; border-radius:4px; background:#fff; color:#243b53; }
+        .progress-cell { min-width:115px; }
+        .progress-label { display:block; font-weight:600; margin-bottom:5px; font-size:12px; }
+        .progress-meter { display:flex; align-items:center; gap:6px; font-size:11px; }
+        .progress-meter progress { width:76px; height:7px; accent-color:#0066cc; }
+        .progress-caption { display:block; color:#627d98; font-size:11px; margin-top:4px; white-space:nowrap; }
+        .updated-cell { min-width:125px; max-width:150px; color:#627d98; font-size:12px; line-height:1.5; }
         .csv-import > summary { font-size:16px; font-weight:600; cursor:pointer; color:#243b53; }
         .csv-import > summary:focus-visible { outline:2px solid #9fb3c8; outline-offset:5px; border-radius:3px; }
         .csv-import-content { border-top:1px solid #edf2f7; margin-top:14px; padding-top:14px; }
@@ -194,6 +205,22 @@
 
         <form class="search" id="admin-search" method="get" action="/admin" role="search">
             <input type="search" name="q" value="{{ query }}" placeholder="Name, email, WhatsApp or sheet ID" aria-label="Search students and bingo sheets" autocomplete="off">
+            <div class="progress-filter">
+                <label for="progress-filter">Progress</label>
+                <select id="progress-filter" name="progress">
+                {% for value, label in [('all', 'All progress'), ('not_started', 'Not started'), ('in_progress', 'In progress'), ('completed', 'Completed'), ('uncompleted', 'Not completed'), ('na', 'N/A'), ('locked', 'Locked sheets'), ('no_sheets', 'No sheets assigned')] %}
+                    <option value="{{ value }}"{% if progress_filter == value %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+                </select>
+            </div>
+            <div class="progress-filter">
+                <label for="progress-sort">Sort by</label>
+                <select id="progress-sort" name="sort">
+                {% for value, label in [('updated_desc', 'Recently updated'), ('updated_asc', 'Oldest update'), ('progress_desc', 'Highest progress'), ('progress_asc', 'Lowest progress'), ('name', 'Student name')] %}
+                    <option value="{{ value }}"{% if sort_order == value %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+                </select>
+            </div>
             <button type="submit" class="btn">Search</button>
             <button type="button" class="btn secondary" id="clear-search" {% if not query %}hidden{% endif %}>Clear</button>
             <span id="search-summary" class="meta" role="status">{{ accounts|length }} student{{ '' if accounts|length == 1 else 's' }} · {{ matched }} sheet{{ '' if matched == 1 else 's' }}</span>
@@ -220,6 +247,8 @@
                     <tr>
                         <th>Sheet ID</th>
                         {% if needs_assignment %}<th>Assigned to</th>{% endif %}
+                        <th>Progress</th>
+                        <th>Updated (Pacific)</th>
                         <th>C3 answer</th>
                         <th>C3 attempts</th>
                         <th>Actions</th>
@@ -232,6 +261,13 @@
                         {% if needs_assignment %}
                         <td>{{ row.assigned_email or 'Unassigned' }}</td>
                         {% endif %}
+                        {% set stats = sheet_progress[row.id] %}
+                        <td class="progress-cell">
+                            <span class="progress-label">{{ stats.label }}</span>
+                            <div class="progress-meter"><progress max="25" value="{{ stats.count }}" aria-label="Progress for {{ row.sheet_id }}">{{ stats.percent }}%</progress><span>{{ stats.percent }}%</span></div>
+                            <span class="progress-caption">{{ stats.count }} / 25 tiles{% if row.evaluation_status == 'uncompleted' %} · Not completed{% elif row.evaluation_status == 'na' %} · N/A{% endif %}{% if stats.locked %} · Locked{% endif %}</span>
+                        </td>
+                        <td class="updated-cell">{% if stats.updated %}<time datetime="{{ stats.updated.isoformat() }}Z">{{ stats.updated_label }}</time>{% else %}No updates yet{% endif %}</td>
                         <td>
                             {% if 'C3' in row.marked %}Correct{% elif row.mcq_incorrect_attempts %}Incorrect{% else %}Not answered{% endif %}
                             {% if row.mcq_incorrect_attempts %}
@@ -402,8 +438,7 @@
             const controller = new AbortController();
             activeSearch = controller;
             const url = new URL(searchForm.action);
-            const query = searchInput.value.trim();
-            if (query) url.searchParams.set('q', query);
+            url.search = new URLSearchParams(new FormData(searchForm)).toString();
             try {
                 const response = await fetch(url, { signal: controller.signal });
                 if (!response.ok) throw new Error('Search failed');
@@ -423,6 +458,8 @@
         }
 
         searchInput.addEventListener('input', scheduleSearch);
+        searchForm.elements.progress.addEventListener('change', scheduleSearch);
+        searchForm.elements.sort.addEventListener('change', scheduleSearch);
         clearSearch.addEventListener('click', () => {
             searchInput.value = '';
             searchInput.focus();

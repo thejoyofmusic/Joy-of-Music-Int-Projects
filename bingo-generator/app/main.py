@@ -672,6 +672,20 @@ def auth_logout(request: Request):
 # ---------------------------------------------------------------------------
 # Admin
 # ---------------------------------------------------------------------------
+def progress_summary(sheet: BingoSheet) -> dict[str, Any]:
+    count = len(sheet.marked)
+    if count == 25:
+        state, label = "completed", "Completed"
+    elif count or sheet.mcq_attempts or sheet.last_activity_at:
+        state, label = "in_progress", "In progress"
+    else:
+        state, label = "not_started", "Not started"
+    return {"count": count, "percent": count * 4, "state": state, "label": label,
+            "updated": sheet.progress_updated_at or sheet.last_activity_at,
+            "updated_label": ((sheet.progress_updated_at or sheet.last_activity_at).replace(tzinfo=timezone.utc).astimezone(ZoneInfo("America/Los_Angeles")).strftime("%b %d, %Y · %I:%M %p %Z") if sheet.progress_updated_at or sheet.last_activity_at else "No updates yet"),
+            "locked": sheet.progress_locked}
+
+
 @app.get("/admin")
 def admin_home(
     request: Request,
@@ -683,6 +697,8 @@ def admin_home(
     deleted_sheet: str = "",
     created: int = 0,
     saved: int = 0,
+    progress: str = "all",
+    sort: str = "updated_desc",
     db: Session = Depends(get_db),
 ):
     """Search sheets by ID, student or parent details, or assigned email."""
@@ -690,6 +706,10 @@ def admin_home(
     if failure:
         return failure
 
+    if progress not in {"all", "not_started", "in_progress", "completed", "uncompleted", "na", "locked", "no_sheets"}:
+        return error_page(request, "Choose a progress filter from the list.", 422, user=user)
+    if sort not in {"updated_desc", "updated_asc", "progress_desc", "progress_asc", "name"}:
+        return error_page(request, "Choose a sort order from the list.", 422, user=user)
     search = q.strip()
     sheet_query = db.query(BingoSheet).order_by(BingoSheet.id.desc())
     account_query = db.query(User).filter(User.role != "admin").order_by(User.email)
@@ -722,9 +742,22 @@ def admin_home(
     sheets_by_student = {email: [] for email in known_accounts}
     other_sheets = []
     board_counts = {}
+    sheet_progress = {}
     for sheet in sheet_query.all():
         email = normalize_email(sheet.assigned_email)
         board_counts[email] = board_counts.get(email, 0) + 1
+        summary = progress_summary(sheet)
+        sheet_progress[sheet.id] = summary
+        if progress == "no_sheets":
+            continue
+        if progress == "locked" and not summary["locked"]:
+            continue
+        if progress == "na" and sheet.evaluation_status != "na":
+            continue
+        if progress == "uncompleted" and (summary["state"] not in {"not_started", "in_progress"} or sheet.evaluation_status == "na"):
+            continue
+        if progress not in {"all", "no_sheets", "locked", "uncompleted", "na"} and summary["state"] != progress:
+            continue
         if search and sheet.id not in matching_ids and email not in matched_accounts:
             continue
         if email in known_accounts:
@@ -758,12 +791,45 @@ def admin_home(
         account for account in all_accounts
         if account.email in matched_accounts or sheets_by_student[account.email] or previews_by_student[account.email]
     ]
+    if progress not in {"all", "no_sheets"}:
+        other_previews = []
+        previews_by_student = {email: [] for email in known_accounts}
+    if progress == "no_sheets":
+        accounts = [account for account in accounts if not board_counts.get(account.email, 0)]
+    elif progress != "all":
+        accounts = [account for account in accounts if sheets_by_student[account.email]]
+    def ordered_sheets(rows):
+        if sort == "updated_desc":
+            return sorted(rows, key=lambda row: (sheet_progress[row.id]["updated"] or datetime.min, row.id), reverse=True)
+        if sort == "updated_asc":
+            return sorted(rows, key=lambda row: (sheet_progress[row.id]["updated"] is None, sheet_progress[row.id]["updated"] or datetime.min, row.id))
+        if sort in {"progress_desc", "progress_asc"}:
+            return sorted(rows, key=lambda row: (sheet_progress[row.id]["count"], row.id), reverse=sort == "progress_desc")
+        return sorted(rows, key=lambda row: (row.student_name.casefold(), row.sheet_id))
+    for email, rows in sheets_by_student.items():
+        sheets_by_student[email] = ordered_sheets(rows)
+    other_sheets = ordered_sheets(other_sheets)
+    def account_key(account):
+        rows = sheets_by_student[account.email]
+        name = (account.student_name or account.email).casefold()
+        if sort == "name":
+            return (name, account.email)
+        if sort.startswith("progress_"):
+            average = sum(sheet_progress[row.id]["count"] for row in rows) / len(rows) if rows else 0
+            return (not rows, -average if sort == "progress_desc" else average, name)
+        dates = [sheet_progress[row.id]["updated"] for row in rows if sheet_progress[row.id]["updated"]]
+        updated_date = (max(dates) if sort == "updated_desc" else min(dates)) if dates else None
+        number = (updated_date - datetime.min).total_seconds() if updated_date else 0
+        return (updated_date is None, -number if sort == "updated_desc" else number, name)
+    accounts.sort(key=account_key)
     return templates.TemplateResponse(
         request,
         "admin.html",
         {
             "user": user,
             "query": search,
+            "progress_filter": progress, "sort_order": sort,
+            "sheet_progress": sheet_progress,
             "matched": len(other_sheets) + sum(map(len, sheets_by_student.values())),
             "accounts": accounts,
             "assignment_accounts": all_accounts,
@@ -1286,6 +1352,7 @@ async def save_student_progress(identifier: str, request: Request, db: Session =
     sheet.mcq_solved = MCQ_POSITION in marked
     sheet.evaluation_statuses = {position: status for position, status in statuses.items() if status}
     sheet.evaluation_note = note
+    sheet.progress_updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     sheet.evaluation_status = whole_status
     sheet.opens_at, sheet.closes_at = opens_at, closes_at
     sheet.schedule_timezone = schedule_zone
@@ -1377,6 +1444,7 @@ async def edit_sheet(identifier: str, request: Request, db: Session = Depends(ge
     sheet.evaluation_statuses = {position: status for position, status in (sheet.evaluation_statuses or {}).items() if position not in changed}
     sheet.multiple_choice_question_id = mcq_id
     sheet.clue_overrides = clues
+    sheet.progress_updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
     return RedirectResponse(f"/admin/sheet/{sheet.sheet_id}?clues_saved=1#clues", status_code=303)
 
@@ -1406,6 +1474,7 @@ def assign_sheet(sheet: BingoSheet, email: Optional[str]) -> None:
         sheet.mcq_attempts = 0
         sheet.mcq_solved = False
         sheet.last_activity_at = None
+        sheet.progress_updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     sheet.assigned_email = email
 
 
@@ -1813,6 +1882,7 @@ async def dashboard_sheet_state(
             marked.append(position)
     sheet.marked_cells = normalize_marked_cells(marked)
     sheet.last_activity_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    sheet.progress_updated_at = sheet.last_activity_at
     db.commit()
     return JSONResponse(
         {
@@ -1867,6 +1937,7 @@ async def dashboard_verify(
     counters = {
         BingoSheet.mcq_attempts: BingoSheet.mcq_attempts + 1,
         BingoSheet.last_activity_at: datetime.now(timezone.utc).replace(tzinfo=None),
+        BingoSheet.progress_updated_at: datetime.now(timezone.utc).replace(tzinfo=None),
     }
     unsolved_sheet = db.query(BingoSheet).filter_by(id=sheet.id, mcq_solved=False)
     if correct:
