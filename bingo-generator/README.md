@@ -136,6 +136,17 @@ a different C3 question. Clue changes apply to that sheet, including its Word
 download. Edited clue squares become unmarked. Changing C3 resets its solution
 and attempt counts.
 
+### Question bank for admins
+
+Open **Question bank** from the admin console to add and edit bingo clues or
+multiple-choice questions. Enter the answer choices and select the correct one
+with its radio button. Each question can be tagged Unrated, Easy, Medium or Hard.
+Search updates as you type, with filters for difficulty and active or archived
+questions. Archive and Restore control which questions are available for future
+boards. Changes to wording or answers apply to new sheets and preserve the
+questions already used by existing sheets and saved drafts. App-managed clues
+retain their edits and archive status when the app restarts.
+
 ### Question pool
 
 The source document contains 100 bingo questions. Headings and list numbers
@@ -174,3 +185,5 @@ Tests use temporary state/output paths and do not modify production `bingo_state
 ## Specs
 
 See `docs/specs/001-carnatic-bingo-generator/`.
+
+Admins can delete questions from the question bank after confirming. Deleted questions stay off future draws; existing sheets and saved drafts retain their original questions.

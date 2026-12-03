@@ -216,6 +216,24 @@ MIGRATIONS: tuple[Migration, ...] = (
             "ALTER TABLE bingo_question_list ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE",
         ),
     ),
+    Migration(
+        version=13,
+        name="question_bank_management",
+        statements=(
+            "ALTER TABLE bingo_question_list ADD COLUMN difficulty VARCHAR NOT NULL DEFAULT 'unrated'",
+            "ALTER TABLE bingo_question_list ADD COLUMN managed_in_app BOOLEAN NOT NULL DEFAULT FALSE",
+            "ALTER TABLE multiple_choice_question_list ADD COLUMN difficulty VARCHAR NOT NULL DEFAULT 'unrated'",
+            "ALTER TABLE multiple_choice_question_list ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE",
+        ),
+    ),
+    Migration(
+        version=14,
+        name="question_bank_deletion",
+        statements=(
+            "ALTER TABLE bingo_question_list ADD COLUMN deleted BOOLEAN NOT NULL DEFAULT FALSE",
+            "ALTER TABLE multiple_choice_question_list ADD COLUMN deleted BOOLEAN NOT NULL DEFAULT FALSE",
+        ),
+    ),
 )
 
 

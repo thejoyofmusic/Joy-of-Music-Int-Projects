@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Question bank{% endblock %} · Carnatic Bingo</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 20px; font-size: 13px; background: #f4f6f8; color: #243b53; }
+main { max-width: 1050px; margin: auto; }
+header, .heading, .actions, .filters, .question-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+header { justify-content: space-between; margin-bottom: 18px; font-size: 13px; color: #627d98; }
+nav { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+nav a { padding: 9px 16px; border: 1px solid #0066cc; border-radius: 5px; font-size: 13px; font-weight: 600; background: white; text-decoration: none; color: #0066cc; }
+nav a[aria-current] { color: #0066cc; }
+a { color: #0066cc; }
+h1 { margin: 0; font-size: 23px; }
+h2 { margin-top: 0; font-size: 16px; }
+h3 { font-size: 13px; margin: 0 0 6px; }
+.heading { justify-content: space-between; margin-bottom: 14px; }
+.hint { color: #829ab1; line-height: 1.5; font-size: 12px; }
+.panel { padding: 18px; background: white; border: 1px solid #d9e2ec; border-radius: 10px; margin-bottom: 18px; }
+.btn { display: inline-block; padding: 9px 16px; border: 1px solid #0066cc; border-radius: 5px; background: #0066cc; color: white; font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.btn.secondary { background: white; color: #0066cc; }
+.btn.subtle { background: white; color: #526b82; border-color: #ccd8e3; }
+button:hover, .btn:hover { filter: brightness(.95); }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid #83b4e8; outline-offset: 3px; }
+input:not([type=radio]), textarea, select { padding: 8px; border: 1px solid #cbd2d9; border-radius: 4px; font: inherit; color: #243b53; background: white; }
+input:focus, textarea:focus, select:focus { outline: 2px solid #83b4e8; }
+textarea { width: 100%; resize: vertical; }
+.field { min-width: 0; margin-bottom: 16px; }
+.field label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #627d98; margin-bottom: 4px; }
+.filters .field { margin: 0; }
+.filters .search { flex: 1 1 260px; }
+.search input { width: 100%; }
+.tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+.tabs a { text-decoration: none; padding: 8px 12px; border-radius: 6px; color: #526b82; }
+.tabs a[aria-current] { background: #e5f0fb; color: #0055a8; font-weight: 650; }
+.question-row { align-items: flex-start; justify-content: space-between; padding: 14px 0; border-top: 1px solid #e2e8ef; }
+.question-text { flex: 1 1 400px; min-width: 0; overflow-wrap: anywhere; }
+.badge { display: inline-block; margin-top: 8px; background: #edf2f7; border-radius: 5px; padding: 2px 8px; font-size: 11px; }
+.actions form { margin: 0; }
+.notice { padding: 8px 10px; border-radius: 4px; margin-bottom: 18px; background: #eaf6ed; color: #215f35; }
+.error { background: #fff0ed; color: #963022; }
+.editor { max-width: 800px; }
+fieldset { padding: 0; margin: 0 0 20px; border: 0; }
+legend { font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #627d98; margin-bottom: 4px; }
+.option { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 10px; padding: 8px; margin-bottom: 10px; border: 1px solid #ccd8e3; border-radius: 8px; }
+.option input[type=radio] { width: 16px; height: 16px; accent-color: #0066cc; }
+.option input[type=text] { width: 100%; min-width: 0; }
+</style>
+</head>
+<body><main>
+<header><div>Signed in as <strong>{{ user.email }}</strong> (admin)</div><a href="/auth/logout">Sign out</a></header>
+<nav aria-label="Admin navigation">
+<a href="/admin">Students and sheets</a>
+<a href="/admin/questions" aria-current="page">Question bank</a>
+</nav>
+{% block content %}{% endblock %}
+</main></body>
+</html>

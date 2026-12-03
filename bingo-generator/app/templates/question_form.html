@@ -1,0 +1,43 @@
+{% extends "question_base.html" %}
+{% block title %}{{ 'Edit' if question else 'Add' }} question{% endblock %}
+{% block content %}
+<div class="editor">
+<p><a href="/admin/questions?kind={{ kind }}">Back to question bank</a></p>
+<h1>{{ 'Edit' if question else 'Add' }} {{ 'bingo clue' if kind == 'clues' else 'multiple-choice question' }}</h1>
+<p class="hint">{% if question %}Wording and answer changes apply to new sheets. Existing sheets keep the question they were assigned.{% else %}Save a question to make it available when generating new sheets.{% endif %}</p>
+{% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
+<form class="panel" method="post" action="/admin/questions/{{ kind }}/{{ (question.id|string + '/edit') if question else 'new' }}">
+{% if kind == 'clues' %}
+<div class="field">
+    <label for="text">Bingo clue</label>
+    <textarea name="text" id="text" rows="4" maxlength="500" required placeholder="For example, a composition in Tamil">{{ values.get('text', '') }}</textarea>
+    <p class="hint">Use a short description of something a student might hear at a concert.</p>
+</div>
+{% else %}
+<div class="field">
+    <label for="question">Question</label>
+    <textarea name="question" id="question" rows="3" maxlength="1000" required>{{ values.get('question', '') }}</textarea>
+</div>
+<fieldset>
+    <legend>Answer choices</legend>
+    <p class="hint">Enter at least two choices, then select the circle beside the correct answer.</p>
+    {% for letter in letters %}
+    <div class="option">
+        <input type="radio" id="correct-{{ letter }}" name="answer_key" value="{{ letter }}" required aria-label="Mark {{ letter }} as correct"{% if values.get('answer_key') == letter %} checked{% endif %}>
+        <label for="option-{{ letter }}">{{ letter }}</label>
+        <input type="text" id="option-{{ letter }}" name="option_{{ letter }}" value="{{ values.get('option_' + letter, '') }}" maxlength="500"{% if loop.index <= 2 %} required{% endif %} placeholder="{{ 'Answer choice' if loop.index <= 2 else 'Optional answer choice' }}">
+    </div>
+    {% endfor %}
+</fieldset>
+{% endif %}
+<div class="field">
+    <label for="difficulty">Difficulty</label>
+    <select name="difficulty" id="difficulty">{% for level in difficulties %}<option value="{{ level }}"{% if values.get('difficulty','unrated') == level %} selected{% endif %}>{{ level|capitalize }}</option>{% endfor %}</select>
+</div>
+<div class="actions">
+    <button class="btn" type="submit">{{ 'Save changes' if question else 'Add question' }}</button>
+    <a class="btn secondary" href="/admin/questions?kind={{ kind }}">Cancel</a>
+</div>
+</form>
+</div>
+{% endblock %}
