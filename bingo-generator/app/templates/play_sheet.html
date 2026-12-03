@@ -35,7 +35,7 @@
         {% include "_student_nav.html" %}
         <h1>Bingo sheet {{ sheet.sheet_id }}</h1>
         <p class="intro">
-            Tap a square when you hear its clue. Answer the multiple-choice question to unlock C3.
+            {% if sheet.progress_locked %}This sheet is locked by your teacher: {{ sheet.evaluation_label }}. You can view it, but editing and answers are disabled.{% else %}Tap a square when you hear its clue. Answer the multiple-choice question to unlock C3.{% endif %}
         </p>
 
         <section class="board-card">
@@ -47,7 +47,8 @@
                 {% if sheet.parent_name %}Parent: {{ sheet.parent_name }} · {% endif %}<span class="progress" id="{{ sheet.sheet_id }}-progress">{{ marked|length }} of 25 squares marked</span>
             </p>
 
-            {% set interactive = true %}
+            {% set interactive = not sheet.progress_locked %}
+            {% include "_evaluation_note.html" %}
             {% include "_board.html" %}
             {% include "_mcq.html" %}
 
@@ -58,6 +59,12 @@
         </section>
     </div>
 
+    {% if sheet.schedule_refresh_seconds %}
+    <script>
+        // Refresh at the next opening or closing boundary, even if this page stays open.
+        setTimeout(() => window.location.reload(), Math.min({{ sheet.schedule_refresh_seconds }} * 1000, 2147483647));
+    </script>
+    {% endif %}
     <script>
         (function () {
             function postJSON(url, body) {

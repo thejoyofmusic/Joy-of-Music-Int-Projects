@@ -64,6 +64,9 @@
 
         <div class="sheet-info">
             <h2>{{ sheet.student_name }}</h2>
+            {% if is_admin and request.query_params.get('progress_saved') == '1' %}
+            <p role="status">Student progress saved.</p>
+            {% endif %}
             <dl class="meta">
                 <div><dt>Sheet ID</dt><dd>{{ sheet.sheet_id }}</dd></div>
                 <div><dt>Student</dt><dd>{{ sheet.student_name }}</dd></div>
@@ -72,12 +75,14 @@
                 <div><dt>Parent WhatsApp</dt><dd>{{ sheet.parent_whatsapp }}</dd></div>
                 <div><dt>Assigned account</dt><dd>{{ sheet.assigned_email or 'Unassigned (admin only)' }}</dd></div>
                 <div><dt>MC question ID</dt><dd>{{ sheet.multiple_choice_question_id }}</dd></div>
+                <div><dt>Sheet status</dt><dd>{{ sheet.evaluation_label }}{% if sheet.progress_locked %} · Student editing locked{% endif %}</dd></div>
                 <div><dt>Progress</dt><dd>{{ marked|length }} of 25 squares marked</dd></div>
             </dl>
 
             <div class="actions no-print">
                 <a class="download-btn" href="/sheet/{{ sheet.sheet_id }}/download">⬇ Download printable .docx</a>
                 {% if is_admin %}
+                <a class="btn secondary" href="/admin/sheet/{{ sheet.sheet_id }}/progress">Edit student progress</a>
                 <a class="btn" href="/admin/sheet/{{ sheet.sheet_id }}/edit">Edit sheet and clues</a>
                 <form method="post" action="/admin/sheet/{{ sheet.sheet_id }}/duplicate">
                     <button type="submit" class="btn secondary">Duplicate sheet</button>
@@ -99,6 +104,7 @@
             </form>
             {% endif %}
 
+            {% if is_admin or not sheet.progress_locked %}
             <form class="assign-form no-print" method="post" action="/sheet/{{ sheet.sheet_id }}/details">
                 <label>Student and parent details</label>
                 <div class="row">
@@ -114,11 +120,13 @@
                 </div>
                 <span class="hint">Any field except the student name may be left blank.</span>
             </form>
+            {% endif %}
         </div>
 
         <p class="read-only-note">{% if is_admin %}Admin preview · {% endif %}Print or download this sheet from the buttons above.</p>
 
-        {% include "_board.html" %}
+        {% include "_evaluation_note.html" %}
+            {% include "_board.html" %}
 
         {% set reveal_answer = is_admin %}
         {% include "_mcq.html" %}

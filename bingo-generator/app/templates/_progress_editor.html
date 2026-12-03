@@ -1,0 +1,213 @@
+<style>
+.evaluation-form { background:none; border:0; padding:0; }
+.evaluation-section { background:#fff; border:1px solid #d9e2ec; border-radius:10px; padding:20px; margin:16px 0; }
+.evaluation-section h2 { margin:0 0 6px; font-size:16px; }
+.evaluation-section > .hint { margin:0 0 14px; }
+.sheet-status-row { display:flex; justify-content:space-between; align-items:center; gap:20px; flex-wrap:wrap; }
+.sheet-status-row .field { margin:0; }
+.sheet-status-row select { min-width:230px; }
+.tile-editor > summary { font-size:16px; font-weight:600; cursor:pointer; padding:2px 0; }
+.tile-editor > summary span { display:block; margin:8px 0 0 17px; font-size:12px; font-weight:400; color:#627d98; }
+.tile-editor[open] > summary { margin-bottom:20px; }
+.selection-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; }
+.selection-toolbar .bulk-toolbar { margin:0; }
+.selection-tools { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+.text-action { padding:4px 0; border:0; background:none; color:#0066cc; font:inherit; cursor:pointer; }
+.text-action:hover { text-decoration:underline; }
+.keyboard-details { font-size:12px; color:#627d98; margin:14px 0; }
+.keyboard-details summary { cursor:pointer; }
+.save-bar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; position:sticky; bottom:0; background:#f4f6f8; padding:16px 0; border-top:1px solid #d9e2ec; }
+.save-bar p { margin:0; }
+button:disabled { opacity:.45; cursor:default; }
+.evaluation-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:16px 0; }
+.evaluation-tile { display:flex; flex-direction:column; gap:8px; min-height:130px; padding:12px; text-align:left; font:inherit; color:inherit; background:white; border:1px solid #cbd2d9; border-radius:6px; cursor:pointer; overflow-wrap:anywhere; }
+.evaluation-tile[aria-pressed=true] { border-color:#0066cc; background:#e5f0fb; box-shadow:inset 0 0 0 1px #0066cc; }
+.evaluation-tile:focus-visible { outline:3px solid #0066cc; outline-offset:2px; }
+.tile-status { margin-top:auto; font-size:11px; color:#526b82; }
+.selection-label { font-size:11px; color:#0066cc; }
+.bulk-toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:12px 0; }
+.bulk-toolbar .btn { padding:7px 10px; }
+@media(max-width:600px) { .evaluation-grid { gap:4px; } .evaluation-tile { padding:6px; font-size:11px; min-height:110px; } }
+</style>
+
+<form method="post" class="evaluation-form" id="evaluation-form" action="/admin/sheet/{{ sheet.sheet_id }}/progress">
+    <section class="evaluation-section">
+        <div class="sheet-status-row">
+            <div>
+                <h2>Sheet access</h2>
+                <p class="hint">Choose whether the student can work on this sheet.</p>
+            </div>
+            <div class="field">
+                <label for="sheet-status">Whole-sheet status</label>
+                <select name="sheet_status" id="sheet-status">
+                {% for value, label in [('open', 'Open - Student can edit'), ('locked', 'Locked - View only'), ('uncompleted', 'Not completed - Locked'), ('na', 'N/A - Not applicable - Locked')] %}
+                    <option value="{{ value }}"{% if sheet.evaluation_status == value %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+                </select>
+            </div>
+        </div>
+    </section>
+    <section class="evaluation-section">
+        <h2>Schedule access</h2>
+        <p class="hint">Manual locks take priority. Set sheet access to Open for the schedule to apply.</p>
+        <div class="field"><label for="opens-at">Opens at (optional)</label><input type="datetime-local" id="opens-at" name="opens_at" value="{{ sheet.schedule_local_value('opens_at') }}"></div>
+        <div class="field"><label for="closes-at">Locks at (optional)</label><input type="datetime-local" id="closes-at" name="closes_at" value="{{ sheet.schedule_local_value('closes_at') }}"></div>
+        <div class="field"><label for="schedule-timezone">Time zone</label><select id="schedule-timezone" name="schedule_timezone">
+        {% for zone in ['America/Los_Angeles', 'America/Denver', 'America/Chicago', 'America/New_York', 'Asia/Kolkata', 'UTC'] %}
+        <option value="{{ zone }}"{% if sheet.schedule_timezone == zone %} selected{% endif %}>{{ zone }}</option>
+        {% endfor %}</select></div>
+        <p class="hint">Leave both times blank to remove the schedule.</p>
+    </section>
+    <details class="evaluation-section tile-editor">
+        <summary>Edit individual tiles<span>Select one or more tiles and update their status.</span></summary>
+        <div class="selection-toolbar">
+            <div class="selection-tools">
+                <span id="selection-count" role="status" aria-live="polite">0 tiles selected</span>
+                <button type="button" class="text-action" id="select-all">Select all</button>
+                <button type="button" class="text-action" id="clear-selection">Clear</button>
+            </div>
+            <div class="bulk-toolbar" aria-label="Apply status to selected tiles">
+                {% for value, label in [('completed', 'Completed'), ('uncompleted', 'Uncompleted'), ('na', 'N/A'), ('', 'Reopen')] %}
+                <button type="button" class="btn secondary apply-status" data-status="{{ value }}" disabled>{{ label }}</button>
+                {% endfor %}
+            </div>
+        </div>
+    <div class="evaluation-grid" id="evaluation-grid" role="group" aria-label="Select bingo tiles" aria-describedby="keyboard-help">
+    {% for row in 'ABCDE' %}
+    {% for column in range(1, 6) %}
+        {% set position = row ~ column %}
+        {% set status = (sheet.evaluation_statuses or {}).get(position, '') %}
+        <button type="button" class="evaluation-tile" data-position="{{ position }}" data-original-marked="{{ 'true' if position in marked else 'false' }}" aria-pressed="false">
+            <strong>{{ position }} <span class="selection-label"></span></strong>
+            <span>{{ clues_by_position.get(position, 'Multiple-choice question') }}</span>
+            <span class="tile-status">{{ {'completed':'Completed', 'uncompleted':'Uncompleted', 'na':'N/A', '':('Completed' if position in marked else 'Uncompleted')}[status] }}</span>
+        </button>
+    {% endfor %}
+    {% endfor %}
+    </div>
+    {% for position in clues_by_position.keys()|list + ['C3'] %}
+    <input type="hidden" name="{{ position }}" value="{{ (sheet.evaluation_statuses or {}).get(position, '') }}">
+    {% endfor %}
+    <details class="keyboard-details">
+        <summary>Keyboard shortcuts and status help</summary>
+        <p id="keyboard-help">Click to select tiles; Shift-click selects a range. With a tile focused: arrows move, Space or Enter selects, Shift + arrows selects a range, ⌘/Ctrl + A selects all, and Escape clears selection.</p>
+        <p>N/A does not count as completed. Reopen lets the student control the selected tiles again. Teacher-set statuses stay locked.</p>
+    </details>
+    <noscript><p>Enable JavaScript to edit tile statuses.</p></noscript>
+    </details>
+    <section class="evaluation-section">
+        <h2>Teacher message</h2>
+        <p class="hint">Optional. The student will see this on their sheet.</p>
+    <div class="field">
+        <label class="message-label" for="note">Message to student</label>
+        <textarea id="note" name="note" rows="2" maxlength="1000" placeholder="Explain the correction or why a tile is not applicable.">{{ sheet.evaluation_note }}</textarea>
+    </div>
+    </section>
+    <div class="save-bar">
+        <div>
+            <p id="edit-summary" class="hint" role="status" aria-live="polite">No changes yet.</p>
+            <p class="hint">Attempt history is preserved.</p>
+        </div>
+        <div class="actions">
+            <a class="btn secondary" href="/admin/sheet/{{ sheet.sheet_id }}">Cancel</a>
+            <button class="btn" type="submit">Save progress</button>
+        </div>
+    </div>
+</form>
+<script>
+(() => {
+    const form = document.getElementById('evaluation-form');
+    const grid = document.getElementById('evaluation-grid');
+    const tiles = [...grid.querySelectorAll('.evaluation-tile')];
+    const selected = new Set();
+    const original = new Map(tiles.map(tile => [tile.dataset.position, form.elements.namedItem(tile.dataset.position).value]));
+    const statusField = form.elements.namedItem('sheet_status');
+    const noteField = form.elements.namedItem('note');
+    const originalSheetStatus = statusField.value;
+    const originalNote = noteField.value;
+    function updateSummary() {
+        const changed = tiles.filter(tile => form.elements.namedItem(tile.dataset.position).value !== original.get(tile.dataset.position)).length;
+        const extra = statusField.value !== originalSheetStatus || noteField.value !== originalNote;
+        document.getElementById('edit-summary').textContent = changed || extra ?
+            'Unsaved changes. Save when you are ready.' : 'No changes yet.';
+    }
+    statusField.addEventListener('change', updateSummary);
+    noteField.addEventListener('input', updateSummary);
+    form.querySelectorAll('input[type="datetime-local"], select[name="schedule_timezone"]').forEach(field => {
+        field.addEventListener('change', () => {
+            document.getElementById('edit-summary').textContent = 'Unsaved changes. Save when you are ready.';
+        });
+    });
+    let anchor = null;
+    function updateSelection() {
+        tiles.forEach((tile, index) => {
+            const on = selected.has(index);
+            tile.setAttribute('aria-pressed', String(on));
+            tile.querySelector('.selection-label').textContent = on ? '✓' : '';
+        });
+        document.getElementById('selection-count').textContent = selected.size + ' tiles selected';
+        document.querySelectorAll('.apply-status').forEach(button => { button.disabled = !selected.size; });
+    }
+    function selectRange(from, to) {
+        for (let index = Math.min(from, to); index <= Math.max(from, to); index++) selected.add(index);
+    }
+    tiles.forEach((tile, index) => {
+        tile.addEventListener('click', event => {
+            if (event.shiftKey && anchor !== null) selectRange(anchor, index);
+            else {
+                if (selected.has(index)) selected.delete(index);
+                else selected.add(index);
+                anchor = index;
+            }
+            updateSelection();
+        });
+        tile.addEventListener('keydown', event => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+                event.preventDefault();
+                tiles.forEach((_, index) => selected.add(index));
+                updateSelection();
+                return;
+            }
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                selected.clear();
+                anchor = null;
+                updateSelection();
+                return;
+            }
+            const steps = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -5, ArrowDown: 5};
+            if (!(event.key in steps)) return;
+            event.preventDefault();
+            const next = Math.max(0, Math.min(tiles.length - 1, index + steps[event.key]));
+            if (event.shiftKey) {
+                if (anchor === null) anchor = index;
+                selectRange(anchor, next);
+                updateSelection();
+            } else anchor = next;
+            tiles[next].focus();
+        });
+    });
+    document.getElementById('select-all').addEventListener('click', () => {
+        tiles.forEach((_, index) => selected.add(index));
+        updateSelection();
+    });
+    document.getElementById('clear-selection').addEventListener('click', () => {
+        selected.clear();
+        anchor = null;
+        updateSelection();
+    });
+    document.querySelectorAll('.apply-status').forEach(button => {
+        button.addEventListener('click', () => {
+            selected.forEach(index => {
+                const tile = tiles[index];
+                const status = button.dataset.status;
+                form.elements.namedItem(tile.dataset.position).value = status;
+                const labels = {completed: 'Completed', uncompleted: 'Uncompleted', na: 'N/A'};
+                tile.querySelector('.tile-status').textContent = status ? labels[status] :
+                    (tile.dataset.originalMarked === 'true' ? 'Completed' : 'Uncompleted');
+            });
+            updateSummary();
+        });
+    });
+})();
+</script>

@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 import secrets
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from typing import Any, List, Optional
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, JSON, String, false, true
@@ -207,6 +208,12 @@ class BingoSheet(Base):
     assigned_email = Column(String, index=True, nullable=True)
 
     # Tile marks and the C3 solution are saved independently.
+    opens_at = Column(DateTime, nullable=True)
+    closes_at = Column(DateTime, nullable=True)
+    schedule_timezone = Column(String, nullable=False, default="America/Los_Angeles", server_default="America/Los_Angeles")
+    evaluation_status = Column(String, nullable=False, default="open", server_default="open")
+    evaluation_statuses = Column(JSON, nullable=False, default=dict)
+    evaluation_note = Column(String, nullable=False, default="")
     marked_cells = Column(JSON, nullable=False, default=list)
     last_activity_at = Column(DateTime, nullable=True)
     mcq_solved = Column(Boolean, nullable=False, default=False, server_default=false())
@@ -231,6 +238,51 @@ class BingoSheet(Base):
     def _normalize_assignment(self, key: str, value: Optional[str]) -> Optional[str]:  # noqa: ANN001
         cleaned = normalize_email(value)
         return cleaned or None
+
+    def access_label_at(self, now: datetime) -> str:
+        """Manual locks take priority; schedule timestamps are stored in UTC."""
+        manual = {"locked": "Locked", "na": "N/A - Not applicable", "uncompleted": "Not completed"}
+        if self.evaluation_status in manual:
+            return manual[self.evaluation_status]
+        now_utc = now.astimezone(timezone.utc).replace(tzinfo=None) if now.tzinfo else now
+        if self.opens_at and now_utc < self.opens_at:
+            return "Not open yet"
+        if self.closes_at and now_utc >= self.closes_at:
+            return "Closed"
+        return "Open"
+
+    @property
+    def progress_locked(self) -> bool:
+        return self.evaluation_label != "Open"
+
+    @property
+    def evaluation_label(self) -> str:
+        return self.access_label_at(datetime.now(timezone.utc))
+
+    def schedule_local_value(self, field: str) -> str:
+        value = getattr(self, field)
+        if not value:
+            return ""
+        return value.replace(tzinfo=timezone.utc).astimezone(
+            ZoneInfo(self.schedule_timezone or "America/Los_Angeles")
+        ).strftime("%Y-%m-%dT%H:%M")
+
+    @property
+    def schedule_summary(self) -> str:
+        parts = []
+        zone = ZoneInfo(self.schedule_timezone or "America/Los_Angeles")
+        for field, label in (("opens_at", "Opens"), ("closes_at", "Closes")):
+            value = getattr(self, field)
+            if value:
+                local = value.replace(tzinfo=timezone.utc).astimezone(zone)
+                parts.append(f"{label} {local.strftime('%b %d, %Y at %I:%M %p %Z')}")
+        return " · ".join(parts)
+
+    @property
+    def schedule_refresh_seconds(self) -> int:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        future = [value for value in (self.opens_at, self.closes_at) if value and value > now]
+        return max(1, int((min(future) - now).total_seconds()) + 1) if future else 0
 
     @property
     def marked(self) -> List[str]:
