@@ -1180,6 +1180,17 @@ def parse_schedule_time(raw: str, zone: ZoneInfo) -> Optional[datetime]:
     return utc.replace(tzinfo=None)
 
 
+def admin_sheet_context(db: Session, sheet: BingoSheet, user: User, tab: str = "board") -> dict[str, Any]:
+    return {
+        **sheet_view(db, sheet), "user": user, "is_admin": True,
+        "sheet_tab": tab, "assign_error": None,
+        "mcqs": db.query(MultipleChoiceQuestionList).filter(
+            or_(MultipleChoiceQuestionList.active.is_(True),
+                MultipleChoiceQuestionList.id == sheet.multiple_choice_question_id)
+        ).order_by(MultipleChoiceQuestionList.id).all(),
+    }
+
+
 @app.get("/admin/sheet/{identifier}")
 def admin_sheet_detail(
     identifier: str, request: Request, db: Session = Depends(get_db)
@@ -1193,9 +1204,8 @@ def admin_sheet_detail(
     if sheet is None:
         return error_page(request, "Sheet not found.", 404, user=user)
 
-    context = sheet_view(db, sheet)
-    context.update({"user": user, "is_admin": True, "assign_error": None})
-    return templates.TemplateResponse(request, "sheet_detail.html", context)
+    context = admin_sheet_context(db, sheet, user)
+    return templates.TemplateResponse(request, "admin_sheet.html", context)
 
 
 @app.get("/admin/sheet/{identifier}/progress")
@@ -1206,7 +1216,7 @@ def edit_student_progress(identifier: str, request: Request, db: Session = Depen
     sheet = find_sheet(db, identifier)
     if sheet is None:
         return error_page(request, "Sheet not found.", 404, user=user)
-    return templates.TemplateResponse(request, "edit_progress.html", {**sheet_view(db, sheet), "user": user})
+    return templates.TemplateResponse(request, "admin_sheet.html", admin_sheet_context(db, sheet, user, "progress"))
 
 
 @app.post("/admin/sheet/{identifier}/progress")
@@ -1283,21 +1293,42 @@ async def save_student_progress(identifier: str, request: Request, db: Session =
     return RedirectResponse(f"/admin/sheet/{sheet.sheet_id}?progress_saved=1" + ("" if clues is not None else "#progress"), status_code=303)
 
 
+@app.get("/admin/sheet/{identifier}/duplicate")
+def duplicate_sheet_page(identifier: str, request: Request, db: Session = Depends(get_db)):
+    user, failure = admin_guard(request, db)
+    if failure:
+        return failure
+    sheet = find_sheet(db, identifier)
+    if sheet is None:
+        return error_page(request, "Sheet not found.", 404, user=user)
+    students = db.query(User).filter(User.role == "user").order_by(User.student_name, User.email).all()
+    return templates.TemplateResponse(request, "duplicate_sheet.html", {
+        "user": user, "sheet": sheet, "students": students,
+    })
+
+
 @app.post("/admin/sheet/{identifier}/duplicate")
-def duplicate_sheet(identifier: str, request: Request, db: Session = Depends(get_db)):
+async def duplicate_sheet(identifier: str, request: Request, db: Session = Depends(get_db)):
     user, failure = admin_guard(request, db)
     if failure:
         return failure
     source = find_sheet(db, identifier)
     if source is None:
         return error_page(request, "Sheet not found.", 404, user=user)
+    form = await request.form()
+    target_email = normalize_email(form.get("student_email", source.assigned_email or ""))
+    account = db.query(User).filter_by(email=target_email).first() if target_email else None
+    if target_email and (account is None or account.is_admin):
+        return error_page(request, "Student account not found.", 422, user=user)
     sheet_id, error = ensure_unique_sheet_id(db, None)
     if error:
         return error_page(request, error, 409, user=user)
     item = {
-        "sheet_id": sheet_id, "student_name": source.student_name,
-        "parent_name": source.parent_name, "parent_email": source.parent_email,
-        "parent_whatsapp": source.parent_whatsapp, "assigned_email": source.assigned_email,
+        "sheet_id": sheet_id, "student_name": (account.student_name or account.email.split("@")[0][:120]) if account else source.student_name,
+        "parent_name": account.parent_name if account else source.parent_name,
+        "parent_email": account.parent_email if account else source.parent_email,
+        "parent_whatsapp": account.parent_whatsapp if account else source.parent_whatsapp,
+        "assigned_email": target_email or None, "student_id": account.id if account else None,
         "question_list": list(normalize_question_ids(source.question_list)),
         "multiple_choice_question_id": source.multiple_choice_question_id,
         "clue_overrides": dict(source.clue_overrides or {}),
@@ -1313,15 +1344,7 @@ def edit_sheet_page(identifier: str, request: Request, db: Session = Depends(get
     sheet = find_sheet(db, identifier)
     if sheet is None:
         return error_page(request, "Sheet not found.", 404, user=user)
-    context = sheet_view(db, sheet)
-    context.update({
-        "user": user,
-        "mcqs": db.query(MultipleChoiceQuestionList).filter(
-            or_(MultipleChoiceQuestionList.active.is_(True),
-                MultipleChoiceQuestionList.id == sheet.multiple_choice_question_id)
-        ).order_by(MultipleChoiceQuestionList.id).all(),
-    })
-    return templates.TemplateResponse(request, "edit_sheet.html", context)
+    return templates.TemplateResponse(request, "admin_sheet.html", admin_sheet_context(db, sheet, user, "clues"))
 
 
 @app.post("/admin/sheet/{identifier}/edit")
@@ -1355,7 +1378,7 @@ async def edit_sheet(identifier: str, request: Request, db: Session = Depends(ge
     sheet.multiple_choice_question_id = mcq_id
     sheet.clue_overrides = clues
     db.commit()
-    return RedirectResponse(f"/admin/sheet/{sheet.sheet_id}", status_code=303)
+    return RedirectResponse(f"/admin/sheet/{sheet.sheet_id}?clues_saved=1#clues", status_code=303)
 
 
 @app.post("/admin/sheet/{identifier}/delete")
@@ -1403,16 +1426,10 @@ async def admin_assign_sheet(
     try:
         assignment = SheetAssignment(assigned_email=form.get("assigned_email"))
     except ValidationError as exc:
-        context = sheet_view(db, sheet)
-        context.update(
-            {
-                "user": user,
-                "is_admin": True,
-                "assign_error": validation_error_message(exc),
-            }
-        )
+        context = admin_sheet_context(db, sheet, user, "details")
+        context["assign_error"] = validation_error_message(exc)
         return templates.TemplateResponse(
-            request, "sheet_detail.html", context, status_code=422
+            request, "admin_sheet.html", context, status_code=422
         )
 
     assign_sheet(sheet, assignment.assigned_email)
@@ -1423,7 +1440,7 @@ async def admin_assign_sheet(
         sheet.sheet_id,
         assignment.assigned_email or "nobody",
     )
-    return RedirectResponse(url=f"/admin/sheet/{sheet.sheet_id}", status_code=303)
+    return RedirectResponse(url=f"/admin/sheet/{sheet.sheet_id}#details", status_code=303)
 
 
 @app.post("/admin/sheets/assign")
@@ -1911,6 +1928,8 @@ def get_sheet(identifier: str, request: Request, db: Session = Depends(get_db)):
     if failure:
         return failure
 
+    if user.is_admin:
+        return templates.TemplateResponse(request, "admin_sheet.html", admin_sheet_context(db, sheet, user))
     context = sheet_view(db, sheet)
     context.update({"user": user, "is_admin": user.is_admin, "assign_error": None})
     return templates.TemplateResponse(request, "sheet_detail.html", context)
@@ -1949,7 +1968,7 @@ async def edit_sheet_details(
     sheet.parent_whatsapp = values.get("parent_whatsapp") or ""
     db.commit()
     logger.info("%s updated details for sheet %s", user.email, sheet.sheet_id)
-    return RedirectResponse(url=f"/sheet/{sheet.sheet_id}", status_code=303)
+    return RedirectResponse(url=f"/admin/sheet/{sheet.sheet_id}#details" if user.is_admin else f"/sheet/{sheet.sheet_id}", status_code=303)
 
 
 @app.get("/sheet/{identifier}/download")

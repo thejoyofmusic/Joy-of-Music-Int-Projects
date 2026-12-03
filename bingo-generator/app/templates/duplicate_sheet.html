@@ -1,0 +1,24 @@
+{% extends "question_base.html" %}
+{% block title %}Duplicate sheet{% endblock %}
+{% block admin_navigation %}{% endblock %}
+{% block content %}
+<p><a href="/admin/sheet/{{ sheet.sheet_id }}">Back to sheet</a></p>
+<h1>Duplicate sheet</h1>
+<p class="hint">Copy {{ sheet.sheet_id }} with the same clues and multiple-choice question. The new sheet starts with no progress.</p>
+<form class="panel" method="post" action="/admin/sheet/{{ sheet.sheet_id }}/duplicate">
+    <div class="field">
+        <label for="student">Assign the copy to</label>
+        <select style="width:100%" id="student" name="student_email">
+            <option value="">Keep unassigned (admin only)</option>
+            {% for student in students %}
+            <option value="{{ student.email }}"{% if student.email == sheet.assigned_email %} selected{% endif %}>{{ student.student_name or student.email }} · {{ student.email }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <p class="hint">Student and parent details come from the selected student's account. You can review the copy before assigning it.</p>
+    <div class="actions">
+        <button type="submit" class="btn">Preview copy</button>
+        <a class="btn secondary" href="/admin/sheet/{{ sheet.sheet_id }}">Cancel</a>
+    </div>
+</form>
+{% endblock %}

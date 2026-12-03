@@ -84,9 +84,7 @@
                 {% if is_admin %}
                 <a class="btn secondary" href="/admin/sheet/{{ sheet.sheet_id }}/progress">Edit student progress</a>
                 <a class="btn" href="/admin/sheet/{{ sheet.sheet_id }}/edit">Edit sheet and clues</a>
-                <form method="post" action="/admin/sheet/{{ sheet.sheet_id }}/duplicate">
-                    <button type="submit" class="btn secondary">Duplicate sheet</button>
-                </form>
+                <a class="btn secondary" href="/admin/sheet/{{ sheet.sheet_id }}/duplicate">Duplicate sheet</a>
                 <button type="button" class="btn secondary" onclick="window.print()">🖨 Print this page</button>
                 {% endif %}
             </div>

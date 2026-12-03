@@ -47,17 +47,6 @@ button:disabled { opacity:.45; cursor:default; }
             </div>
         </div>
     </section>
-    <section class="evaluation-section">
-        <h2>Schedule access</h2>
-        <p class="hint">Manual locks take priority. Set sheet access to Open for the schedule to apply.</p>
-        <div class="field"><label for="opens-at">Opens at (optional)</label><input type="datetime-local" id="opens-at" name="opens_at" value="{{ sheet.schedule_local_value('opens_at') }}"></div>
-        <div class="field"><label for="closes-at">Locks at (optional)</label><input type="datetime-local" id="closes-at" name="closes_at" value="{{ sheet.schedule_local_value('closes_at') }}"></div>
-        <div class="field"><label for="schedule-timezone">Time zone</label><select id="schedule-timezone" name="schedule_timezone">
-        {% for zone in ['America/Los_Angeles', 'America/Denver', 'America/Chicago', 'America/New_York', 'Asia/Kolkata', 'UTC'] %}
-        <option value="{{ zone }}"{% if sheet.schedule_timezone == zone %} selected{% endif %}>{{ zone }}</option>
-        {% endfor %}</select></div>
-        <p class="hint">Leave both times blank to remove the schedule.</p>
-    </section>
     <details class="evaluation-section tile-editor">
         <summary>Edit individual tiles<span>Select one or more tiles and update their status.</span></summary>
         <div class="selection-toolbar">
@@ -133,11 +122,6 @@ button:disabled { opacity:.45; cursor:default; }
     }
     statusField.addEventListener('change', updateSummary);
     noteField.addEventListener('input', updateSummary);
-    form.querySelectorAll('input[type="datetime-local"], select[name="schedule_timezone"]').forEach(field => {
-        field.addEventListener('change', () => {
-            document.getElementById('edit-summary').textContent = 'Unsaved changes. Save when you are ready.';
-        });
-    });
     let anchor = null;
     function updateSelection() {
         tiles.forEach((tile, index) => {

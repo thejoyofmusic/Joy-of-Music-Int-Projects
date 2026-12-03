@@ -1,0 +1,18 @@
+<form method="post" class="panel clue-editor" action="/admin/sheet/{{ sheet.sheet_id }}/edit">
+    <h2>Sheet clues</h2>
+    <p class="hint">Changes apply to this sheet only. Edited tiles become unmarked; changing C3 resets its answer and attempts.</p>
+    <div class="field">
+        <label for="mcq">C3 multiple-choice question</label>
+        <select name="mcq_id" id="mcq" required style="width:100%">
+            {% for question in mcqs %}<option value="{{ question.id }}"{% if question.id == sheet.multiple_choice_question_id %} selected{% endif %}>{{ question.question }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="clue-fields">
+        {% for position, clue in clues_by_position.items() %}
+        <div class="field"><label for="clue-{{ position }}">{{ position }}</label>
+            <textarea name="{{ position }}" id="clue-{{ position }}" rows="3" maxlength="500" required>{{ clue }}</textarea>
+        </div>
+        {% endfor %}
+    </div>
+    <div class="actions"><button type="submit" class="btn">Save clues</button></div>
+</form>
