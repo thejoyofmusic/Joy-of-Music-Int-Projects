@@ -155,7 +155,11 @@ class BingoQuestionList(Base):
 
     id = Column(Integer, primary_key=True)
     text = Column(String, nullable=False)
+    deleted = Column(Boolean, nullable=False, default=False, server_default=false())
     active = Column(Boolean, nullable=False, default=True, server_default=true())
+
+    difficulty = Column(String, nullable=False, default="unrated", server_default="unrated")
+    managed_in_app = Column(Boolean, nullable=False, default=False, server_default=false())
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return f"<BingoQuestionList id={self.id} text={self.text!r}>"
@@ -174,6 +178,10 @@ class MultipleChoiceQuestionList(Base):
     question = Column(String, nullable=False)
     options = Column(JSON, nullable=False)
     answer_key = Column(String, nullable=False)
+
+    deleted = Column(Boolean, nullable=False, default=False, server_default=false())
+    active = Column(Boolean, nullable=False, default=True, server_default=true())
+    difficulty = Column(String, nullable=False, default="unrated", server_default="unrated")
 
     sheets = relationship("BingoSheet", back_populates="mc_question")
 

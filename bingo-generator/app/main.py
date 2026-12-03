@@ -52,6 +52,8 @@ from app.models import (
 from app.schemas import (
     AdminSheetCreate,
     BingoQuestionListSchema,
+    BingoQuestionCreate,
+    MultipleChoiceQuestionCreate,
     BingoSheetCreate,
     MultipleChoiceQuestionListSchema,
     SheetAssignment,
@@ -297,7 +299,7 @@ def random_board(db: Session) -> Tuple[Optional[List[int]], Optional[int], Optio
             f"but only found {len(available_ids)}",
         )
 
-    mcq_ids = [row[0] for row in db.query(MultipleChoiceQuestionList.id).all()]
+    mcq_ids = [row[0] for row in db.query(MultipleChoiceQuestionList.id).filter(MultipleChoiceQuestionList.active.is_(True)).all()]
     if not mcq_ids:
         return None, None, "No multiple choice questions in database"
 
@@ -780,6 +782,165 @@ def admin_home(
     )
 
 
+QUESTION_TYPES = {"clues": BingoQuestionList, "mcq": MultipleChoiceQuestionList}
+DIFFICULTIES = ("unrated", "easy", "medium", "hard")
+
+
+@app.get("/admin/questions")
+def question_bank(
+    request: Request, kind: str = "clues", q: str = "", difficulty: str = "",
+    state: str = "active", saved: int = 0, db: Session = Depends(get_db),
+):
+    user, failure = admin_guard(request, db)
+    if failure:
+        return failure
+    model = QUESTION_TYPES.get(kind)
+    if model is None or state not in {"active", "archived"}:
+        return error_page(request, "Question list not found.", 404, user=user)
+    query = db.query(model).filter(model.active.is_(state == "active"), model.deleted.is_(False))
+    if difficulty in DIFFICULTIES:
+        query = query.filter(model.difficulty == difficulty)
+    field = model.text if kind == "clues" else model.question
+    for term in q.split():
+        query = query.filter(field.icontains(term, autoescape=True))
+    rows = query.order_by(model.id.desc()).all()
+    return templates.TemplateResponse(request, "question_bank.html", {
+        "user": user, "kind": kind, "rows": rows,
+        "correct_options": {row.id: correct_option_index(row) for row in rows} if kind == "mcq" else {},
+        "query": q, "difficulty": difficulty, "difficulties": DIFFICULTIES,
+        "state": state, "saved": bool(saved),
+        "clue_count": db.query(BingoQuestionList).filter_by(active=True).count(),
+        "mcq_count": db.query(MultipleChoiceQuestionList).filter_by(active=True).count(),
+    })
+
+
+def question_form_context(kind: str, question=None, values=None, error=""):
+    if values is None:
+        values = {"difficulty": question.difficulty if question else "unrated"}
+        if kind == "clues":
+            values["text"] = question.text if question else ""
+        else:
+            values["question"] = question.question if question else ""
+            correct = correct_option_index(question) if question else None
+            values["answer_key"] = OPTION_LETTERS[correct] if correct is not None else ""
+            for index, letter in enumerate(OPTION_LETTERS):
+                values[f"option_{letter}"] = (
+                    question.options[index] if question and index < len(question.options) else ""
+                )
+    return {
+        "kind": kind, "question": question, "values": values, "error": error,
+        "difficulties": DIFFICULTIES, "letters": OPTION_LETTERS,
+    }
+
+
+@app.get("/admin/questions/{kind}/new")
+@app.get("/admin/questions/{kind}/{question_id}/edit")
+def question_form(
+    kind: str, request: Request, question_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+):
+    user, failure = admin_guard(request, db)
+    if failure:
+        return failure
+    model = QUESTION_TYPES.get(kind)
+    question = db.get(model, question_id) if model and question_id is not None else None
+    if model is None or (question_id is not None and (question is None or question.deleted)):
+        return error_page(request, "Question not found.", 404, user=user)
+    return templates.TemplateResponse(
+        request, "question_form.html", {**question_form_context(kind, question), "user": user}
+    )
+
+
+@app.post("/admin/questions/{kind}/new")
+@app.post("/admin/questions/{kind}/{question_id}/edit")
+async def save_question(
+    kind: str, request: Request, question_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+):
+    user, failure = admin_guard(request, db)
+    if failure:
+        return failure
+    model = QUESTION_TYPES.get(kind)
+    question = db.get(model, question_id) if model and question_id is not None else None
+    if model is None or (question_id is not None and (question is None or question.deleted)):
+        return error_page(request, "Question not found.", 404, user=user)
+    values = {key: str(value).strip() for key, value in (await request.form()).items()}
+    difficulty = values.get("difficulty", "unrated")
+    try:
+        if difficulty not in DIFFICULTIES:
+            raise ValueError("Choose a difficulty from the list.")
+        if kind == "clues":
+            payload = BingoQuestionCreate(text=values.get("text", "")).model_dump()
+        else:
+            options = [values.get(f"option_{letter}", "") for letter in OPTION_LETTERS]
+            while options and not options[-1]:
+                options.pop()
+            if any(len(option) > 500 for option in options):
+                raise ValueError("Keep each answer option under 500 characters.")
+            payload = MultipleChoiceQuestionCreate(
+                question=values.get("question", ""), options=options,
+                answer_key=values.get("answer_key", ""),
+            ).model_dump()
+        text_field = "text" if kind == "clues" else "question"
+        key = " ".join(payload[text_field].casefold().split())
+        if any(row.id != question_id and
+               " ".join(getattr(row, text_field).casefold().split()) == key
+               for row in db.query(model).filter_by(active=True).all()):
+            raise ValueError("An active question already has this wording. Edit that question instead.")
+    except (ValidationError, ValueError) as exc:
+        message = validation_error_message(exc) if isinstance(exc, ValidationError) else str(exc)
+        return templates.TemplateResponse(
+            request, "question_form.html",
+            {**question_form_context(kind, question, values, message), "user": user}, status_code=422,
+        )
+    content_changed = question is not None and any(
+        getattr(question, field) != value for field, value in payload.items()
+    )
+    if question is None or content_changed:
+        if question is not None:
+            question.active = False
+            if kind == "clues":
+                question.managed_in_app = True
+        question = model(**payload, difficulty=difficulty, active=True)
+        db.add(question)
+    else:
+        question.difficulty = difficulty
+    if kind == "clues":
+        question.managed_in_app = True
+    db.commit()
+    return RedirectResponse(f"/admin/questions?kind={kind}&saved=1", status_code=303)
+
+
+@app.post("/admin/questions/{kind}/{question_id}/status")
+async def question_status(
+    kind: str, question_id: int, request: Request, db: Session = Depends(get_db),
+):
+    user, failure = admin_guard(request, db)
+    if failure:
+        return failure
+    model = QUESTION_TYPES.get(kind)
+    question = db.get(model, question_id) if model else None
+    if question is None or question.deleted:
+        return error_page(request, "Question not found.", 404, user=user)
+    action = str((await request.form()).get("action") or "")
+    if action not in {"archive", "restore", "delete"}:
+        return error_page(request, "Choose Archive, Restore or Delete.", 422, user=user)
+    if action == "restore":
+        field = "text" if kind == "clues" else "question"
+        key = " ".join(getattr(question, field).casefold().split())
+        if any(row.id != question.id and
+               " ".join(getattr(row, field).casefold().split()) == key
+               for row in db.query(model).filter_by(active=True).all()):
+            return error_page(request, "An active question already has this wording.", 409, user=user)
+    question.deleted = action == "delete"
+    question.active = action == "restore"
+    if kind == "clues":
+        question.managed_in_app = True
+    db.commit()
+    state = "archived" if action == "archive" else "active"
+    return RedirectResponse(f"/admin/questions?kind={kind}&state={state}&saved=1", status_code=303)
+
+
 @app.post("/admin/sheets")
 async def admin_create_sheet(request: Request, db: Session = Depends(get_db)):
     """Create a sheet and optionally assign it to a Gmail address."""
@@ -887,7 +1048,12 @@ def bingo_preview_page(token: str, request: Request, db: Session = Depends(get_d
         boards.append(sheet_view(db, sheet))
     return templates.TemplateResponse(request, "bingo_preview.html", {
         "user": user, "preview": preview, "boards": boards,
-        "mcqs": db.query(MultipleChoiceQuestionList).order_by(MultipleChoiceQuestionList.id).all(),
+        "mcqs": db.query(MultipleChoiceQuestionList).filter(
+            or_(MultipleChoiceQuestionList.active.is_(True),
+                MultipleChoiceQuestionList.id.in_([
+                    item["multiple_choice_question_id"] for item in preview.items
+                ]))
+        ).order_by(MultipleChoiceQuestionList.id).all(),
     })
 
 
@@ -1046,7 +1212,10 @@ def edit_sheet_page(identifier: str, request: Request, db: Session = Depends(get
     context = sheet_view(db, sheet)
     context.update({
         "user": user,
-        "mcqs": db.query(MultipleChoiceQuestionList).order_by(MultipleChoiceQuestionList.id).all(),
+        "mcqs": db.query(MultipleChoiceQuestionList).filter(
+            or_(MultipleChoiceQuestionList.active.is_(True),
+                MultipleChoiceQuestionList.id == sheet.multiple_choice_question_id)
+        ).order_by(MultipleChoiceQuestionList.id).all(),
     })
     return templates.TemplateResponse(request, "edit_sheet.html", context)
 
@@ -1778,7 +1947,7 @@ async def generate_sheet(request: Request, db: Session = Depends(get_db)):
                 status_code=400,
             )
     else:
-        mcq_ids = [row[0] for row in db.query(MultipleChoiceQuestionList.id).all()]
+        mcq_ids = [row[0] for row in db.query(MultipleChoiceQuestionList.id).filter(MultipleChoiceQuestionList.active.is_(True)).all()]
         if not mcq_ids:
             return JSONResponse(
                 {"error": "No multiple choice questions in database"}, status_code=400

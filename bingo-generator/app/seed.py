@@ -5,7 +5,7 @@ and ``input_multiple_choice_Q&A.docx``). ``carnatic_bingo_generator`` already
 parses those files with python-docx, so the web backend reuses the same parser to
 keep the CLI and the app in sync.
 
-Clues are synchronized by text while retaining records used by older sheets.
+Clues are synchronized by text while retaining older records and app-managed edits.
 MCQs are inserted only when their table is empty.
 """
 
@@ -41,7 +41,8 @@ def seed_bingo_questions(db: Session, bingo_root: Path | None = None) -> int:
     for question in existing:
         key = " ".join(question.text.casefold().split())
         by_text.setdefault(key, question)
-        question.active = False
+        if not question.managed_in_app:
+            question.active = False
     added = 0
     for clue in clues:
         key = " ".join(clue.casefold().split())
@@ -51,7 +52,8 @@ def seed_bingo_questions(db: Session, bingo_root: Path | None = None) -> int:
             db.add(question)
             by_text[key] = question
             added += 1
-        question.active = True
+        if not question.managed_in_app:
+            question.active = True
     db.commit()
     return added
 

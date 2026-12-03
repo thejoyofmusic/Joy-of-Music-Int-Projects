@@ -1,0 +1,100 @@
+{% extends "question_base.html" %}
+{% block content %}
+<div class="heading">
+    <h1>Question bank</h1>
+    <a class="btn" href="/admin/questions/{{ kind }}/new">{{ 'Add bingo clue' if kind == 'clues' else 'Add multiple-choice question' }}</a>
+</div>
+<p class="hint">Manage the questions available for new bingo sheets.</p>
+{% if saved %}<div class="notice" role="status">Changes saved.</div>{% endif %}
+{% if clue_count < 24 or mcq_count == 0 %}
+<div class="notice error" role="status">Generating a sheet requires at least 24 active clues and one active multiple-choice question. You currently have {{ clue_count }} clues and {{ mcq_count }} multiple-choice questions.</div>
+{% endif %}
+<div class="tabs" aria-label="Question type">
+    <a href="/admin/questions?kind=clues"{% if kind == 'clues' %} aria-current="page"{% endif %}>Bingo clues · {{ clue_count }}</a>
+    <a href="/admin/questions?kind=mcq"{% if kind == 'mcq' %} aria-current="page"{% endif %}>Multiple-choice questions · {{ mcq_count }}</a>
+</div>
+<section class="panel">
+<form class="filters" method="get" action="/admin/questions" id="question-search">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <div class="field search">
+        <label for="q">Search questions</label>
+        <input id="q" type="search" name="q" value="{{ query }}" placeholder="Type part of a question">
+    </div>
+    <div class="field">
+        <label for="difficulty">Difficulty</label>
+        <select id="difficulty" name="difficulty">
+            <option value="">All levels</option>
+            {% for level in difficulties %}<option value="{{ level }}"{% if difficulty == level %} selected{% endif %}>{{ level|capitalize }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="field">
+        <label for="state">Show</label>
+        <select id="state" name="state">
+            <option value="active"{% if state == 'active' %} selected{% endif %}>Active</option>
+            <option value="archived"{% if state == 'archived' %} selected{% endif %}>Archived</option>
+        </select>
+    </div>
+    <button type="submit" class="btn secondary">Search</button>
+</form>
+<div id="question-results">
+<p class="hint" role="status">{{ rows|length }} question{{ '' if rows|length == 1 else 's' }}</p>
+{% for row in rows %}
+<article class="question-row">
+    <div class="question-text">
+        <h3>{{ row.text if kind == 'clues' else row.question }}</h3>
+        {% if kind == 'mcq' %}
+        <details><summary>View answers</summary>
+            <ol type="A">{% for option in row.options %}<li>{{ option }}{% if loop.index0 == correct_options[row.id] %} <strong>(Correct)</strong>{% endif %}</li>{% endfor %}</ol>
+        </details>
+        {% endif %}
+        <span class="badge">{{ row.difficulty|capitalize }}</span>
+    </div>
+    <div class="actions">
+        <a class="btn secondary" href="/admin/questions/{{ kind }}/{{ row.id }}/edit">Edit</a>
+        <form method="post" action="/admin/questions/{{ kind }}/{{ row.id }}/status">
+            <button class="btn subtle" name="action" value="{{ 'archive' if row.active else 'restore' }}">{{ 'Archive' if row.active else 'Restore' }}</button>
+        </form>
+        <form method="post" action="/admin/questions/{{ kind }}/{{ row.id }}/status" onsubmit="return confirm('Delete this question from the bank? Existing sheets and saved drafts will keep their original questions.');">
+            <button class="btn subtle" name="action" value="delete">Delete</button>
+        </form>
+    </div>
+</article>
+{% else %}
+<p>No questions match these filters.</p>
+{% endfor %}
+</div>
+</section>
+<p class="hint">Archive questions to keep them out of future draws, with the option to restore them. Delete removes them from the bank. Existing sheets and saved drafts keep their original questions. Difficulty tags help you find and organize questions.</p>
+<script>
+const form = document.getElementById('question-search');
+let timer, pending;
+async function searchQuestions() {
+    pending = new AbortController();
+    const request = pending;
+    const url = new URL(form.action);
+    url.search = new URLSearchParams(new FormData(form)).toString();
+    try {
+        const response = await fetch(url, {signal: request.signal});
+        if (!response.ok) throw new Error();
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const results = page.getElementById('question-results');
+        if (request.signal.aborted) return;
+        if (!results) throw new Error();
+        document.getElementById('question-results').replaceWith(results);
+        history.replaceState(null, '', url);
+    } catch (error) {
+        if (!request.signal.aborted) {
+            document.querySelector('#question-results [role=status]').textContent = 'Search unavailable. Click Search to try again.';
+        }
+    }
+}
+function schedule() {
+    clearTimeout(timer);
+    pending?.abort();
+    timer = setTimeout(searchQuestions, 150);
+}
+form.elements.q.addEventListener('input', schedule);
+form.elements.difficulty.addEventListener('change', schedule);
+form.elements.state.addEventListener('change', schedule);
+</script>
+{% endblock %}
