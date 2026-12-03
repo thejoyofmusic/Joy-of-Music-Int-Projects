@@ -1,3 +1,4 @@
+{% from "_action_icons.html" import action_icon %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -47,6 +48,17 @@
         .student-header h3 { margin: 0 0 4px; }
         .student-header .hint { margin: 2px 0; }
         .sheet-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .sheet-row-actions { flex-wrap: nowrap; gap: 8px; width:100%; }
+        td.links .sheet-row-actions > a { text-decoration:none; }
+        td.links .sheet-row-actions > a:not(.icon-action) { padding:7px 10px; border-radius:5px; border:1px solid #d9e2ec; color:#526b82; background:#fff; font-size:12px; font-weight:600; }
+        td.links .sheet-row-actions > a:not(.icon-action):hover { background:#edf2f7; }
+        .sheet-row-actions .icon-action { display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; padding:0; flex:0 0 34px; border:1px solid #cbddef; border-radius:5px; color:#0066cc; background:#f3f8ff; cursor:pointer; }
+        .sheet-row-actions .icon-action:hover { background:#e3efff; }
+        .sheet-row-actions .row-edit { margin-left:auto; }
+        .sheet-row-actions .row-delete { margin:0; }
+        .sheet-row-actions .icon-action.delete-action { color:#fff; background:#c53030; border-color:#c53030; }
+        .sheet-row-actions .icon-action.delete-action:hover { background:#a92323; }
+        .sheet-row-actions a:focus-visible,.sheet-row-actions button:focus-visible { outline:2px solid #0066cc; outline-offset:3px; }
         form.sheet-actions { margin-top: 8px; }
         .student-options { margin-top: 12px; font-size: 13px; }
         .student-options summary { cursor: pointer; }
@@ -77,6 +89,18 @@
         .empty { padding: 26px 16px; text-align: center; color: #829ab1; font-size: 13px; }
         .note { margin: 12px 0 0; font-size: 12px; color: #829ab1; line-height: 1.6; }
         .notice { margin: 10px 0 0; padding: 8px 10px; border-radius: 4px; font-size: 13px; background: #fffbea; color: #8d2b0b; border: 1px solid #f0b429; }
+        .csv-import > summary { font-size:16px; font-weight:600; cursor:pointer; color:#243b53; }
+        .csv-import > summary:focus-visible { outline:2px solid #9fb3c8; outline-offset:5px; border-radius:3px; }
+        .csv-import-content { border-top:1px solid #edf2f7; margin-top:14px; padding-top:14px; }
+        .csv-import-content form { max-width:540px; }
+        .csv-import-content input[type=file] { font-family:inherit; padding:6px; color:#526b82; }
+        .csv-import-content input[type=file]::file-selector-button { font-family:inherit; font-size:12px; font-weight:600; color:#0066cc; background:#f0f6ff; border:1px solid #cbddef; border-radius:4px; padding:7px 12px; margin-right:10px; cursor:pointer; }
+        .csv-import-content #csv-help { margin:6px 0 0; }
+        .generate-dialog { width: min(420px, calc(100% - 32px)); padding: 24px; border: 1px solid #d9e2ec; border-radius: 12px; color: #243b53; }
+        .generate-dialog::backdrop { background: rgba(20, 35, 50, .35); }
+        .generate-dialog h2 { margin: 0 0 8px; font-size: 19px; }
+        .generate-dialog .hint { color: #627d98; font-size: 13px; line-height: 1.5; margin: 0 0 20px; }
+        .generate-dialog .row-actions { justify-content: flex-end; margin-top: 20px; }
     </style>
 </head>
 <body>
@@ -150,17 +174,22 @@
             </form>
         </div>
 
-        <details class="panel">
+        <details class="panel csv-import">
             <summary>Import students from CSV</summary>
-            <p class="hint">Use email, student_name, parent_name, parent_email and parent_whatsapp as column names. Only email is required. Duplicate emails are skipped and listed for review.</p>
-            <a href="/admin/students/import-template">Download CSV template</a>
-            <form method="post" action="/admin/students/import" enctype="multipart/form-data">
-                <div class="row-actions">
-                    <label for="student-csv">Student CSV</label>
-                    <input type="file" id="student-csv" name="file" accept=".csv,text/csv" required>
-                    <button class="btn" type="submit">Import students</button>
-                </div>
-            </form>
+            <div class="csv-import-content">
+                <p class="hint">Upload a CSV to add several students. Only email is required; duplicate emails are skipped.</p>
+                <form method="post" action="/admin/students/import" enctype="multipart/form-data">
+                    <div class="field">
+                        <label for="student-csv">Student CSV</label>
+                        <input type="file" id="student-csv" name="file" accept=".csv,text/csv" required aria-describedby="csv-help">
+                        <p class="hint" id="csv-help">Use the template for student and parent details.</p>
+                    </div>
+                    <div class="row-actions">
+                        <button class="btn" type="submit">Import students</button>
+                        <a class="btn secondary" href="/admin/students/import-template">Download CSV template</a>
+                    </div>
+                </form>
+            </div>
         </details>
 
         <form class="search" id="admin-search" method="get" action="/admin" role="search">
@@ -211,16 +240,14 @@
                         </td>
                         <td>{{ row.mcq_attempts }}</td>
                         <td class="links">
-                            <div class="sheet-actions">
+                            <div class="sheet-actions sheet-row-actions">
                                 <a href="/admin/sheet/{{ row.sheet_id }}">Open</a>
-                                <a href="/admin/sheet/{{ row.sheet_id }}/edit">Edit</a>
-                                <form method="post" action="/admin/sheet/{{ row.sheet_id }}/duplicate">
-                                    <button type="submit" class="btn secondary">Duplicate</button>
-                                </form>
-                                <a href="/sheet/{{ row.sheet_id }}/download">Download</a>
-                                <form method="post" action="/admin/sheet/{{ row.sheet_id }}/delete"
+                                <a class="btn secondary" href="/admin/sheet/{{ row.sheet_id }}/duplicate">Duplicate</a>
+                                <a class="icon-action row-edit" href="/admin/sheet/{{ row.sheet_id }}/edit" title="Edit sheet" aria-label="Edit sheet {{ row.sheet_id }}">{{ action_icon('edit') }}</a>
+                                <a class="icon-action" href="/sheet/{{ row.sheet_id }}/download" title="Download sheet" aria-label="Download sheet {{ row.sheet_id }}">{{ action_icon('download') }}</a>
+                                <form class="row-delete" method="post" action="/admin/sheet/{{ row.sheet_id }}/delete"
                                       onsubmit="return confirm('Permanently delete this bingo sheet and its saved progress?');">
-                                    <button type="submit" class="btn danger" aria-label="Delete sheet {{ row.sheet_id }}">Delete</button>
+                                    <button type="submit" class="icon-action delete-action" title="Delete sheet" aria-label="Delete sheet {{ row.sheet_id }}">{{ action_icon('trash') }}</button>
                                 </form>
                             </div>
                             {% if needs_assignment and assignment_accounts %}
@@ -259,7 +286,7 @@
                                 <div class="hint">{{ [account.parent_name, account.parent_email, account.parent_whatsapp]|reject('equalto', '')|join(' · ') }}</div>
                                 {% endif %}
                             </div>
-                            <form method="post" action="/admin/sheets">
+                            <form class="generate-sheet-form" data-student-name="{{ account.student_name or account.email }}" method="post" action="/admin/sheets">
                                 <input type="hidden" name="student_email" value="{{ account.email }}">
                                 <button type="submit" class="btn">Generate bingo sheets</button>
                             </form>
@@ -270,15 +297,7 @@
                         {% else %}
                         <p class="hint">No assigned bingo sheets yet.</p>
                         {% endif %}
-                        <details class="student-options">
-                            <summary>Create several sheets</summary>
-                            <form method="post" action="/admin/sheets">
-                                <input type="hidden" name="student_email" value="{{ account.email }}">
-                                <label for="sheet-count-{{ account.id }}">Number of sheets</label>
-                                <input type="number" id="sheet-count-{{ account.id }}" name="count" min="1" max="100" value="5" required>
-                                <button type="submit" class="btn">Generate bingo sheets</button>
-                            </form>
-                        </details>
+
                         <details class="student-options">
                             <summary>Edit details</summary>
                             <form method="post" action="/admin/students/{{ account.id }}/edit">
@@ -333,6 +352,37 @@
             {% endif %}
         </div>
     </div>
+    <dialog class="generate-dialog" id="generate-dialog" aria-labelledby="generate-title">
+        <h2 id="generate-title">Generate bingo sheets</h2>
+        <p class="hint" id="generate-student"></p>
+        <form method="post" action="/admin/sheets" id="generate-dialog-form">
+            <input type="hidden" name="student_email">
+            <div class="field">
+                <label for="generate-count">Number of sheets</label>
+                <input type="number" id="generate-count" name="count" min="1" max="100" value="1" required autofocus>
+            </div>
+            <p class="hint" style="margin-top:12px">Review the sheets before confirming the assignment.</p>
+            <div class="row-actions">
+                <button type="button" class="btn secondary" id="cancel-generate">Cancel</button>
+                <button type="submit" class="btn">Preview sheets</button>
+            </div>
+        </form>
+    </dialog>
+    <script>
+        const generateDialog = document.getElementById('generate-dialog');
+        const generateForm = document.getElementById('generate-dialog-form');
+        // Delegate to the page so buttons still work after live search replaces the student list.
+        document.addEventListener('submit', event => {
+            if (!event.target.matches('.generate-sheet-form')) return;
+            if (typeof generateDialog.showModal !== 'function') return;
+            event.preventDefault();
+            generateForm.reset();
+            generateForm.elements.student_email.value = event.target.elements.student_email.value;
+            document.getElementById('generate-student').textContent = event.target.dataset.studentName;
+            generateDialog.showModal();
+        });
+        document.getElementById('cancel-generate').addEventListener('click', () => generateDialog.close());
+    </script>
     <script>
         const searchForm = document.getElementById('admin-search');
         const searchInput = searchForm.elements.q;

@@ -1,0 +1,171 @@
+{% extends "question_base.html" %}
+{% block title %}Sheet {{ sheet.sheet_id }}{% endblock %}
+{% block admin_navigation %}{% endblock %}
+{% block content %}
+<style>
+.sheet-heading,.sheet-tools,.selection-tools { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.sheet-heading { margin:18px 0; }
+.sheet-heading .hint { margin:6px 0 0; }
+.sheet-tools { padding:12px 0; border-bottom:1px solid #d9e2ec; margin-bottom:16px; }
+.sheet-tools .field { margin:0; }
+.sheet-tools label { display:inline; margin-right:6px; }
+.sheet-tools select { max-width:100%; }
+.schedule-control { position:relative; }
+.schedule-control > summary { list-style:none; }
+.schedule-control > summary::-webkit-details-marker { display:none; }
+.schedule-popover { position:absolute; right:0; top:calc(100% + 8px); width:340px; max-width:calc(100vw - 60px); z-index:10; padding:18px; background:white; border:1px solid #d9e2ec; border-radius:8px; box-shadow:0 8px 24px #243b5320; }
+.schedule-popover .field { margin-bottom:14px; }
+.schedule-popover label { display:block; margin-bottom:6px; }
+.schedule-popover input,.schedule-popover select { width:100%; }
+.sheet-summary { display:flex; gap:22px; flex-wrap:wrap; font-size:12px; color:#627d98; margin:12px 0; }
+.sheet-editor .edit-only { display:none; }
+.sheet-editor.editing .edit-only { display:block; }
+.sheet-editor.editing .view-only { display:none; }
+.sheet-editor.editing .selection-tools { display:flex; }
+.evaluation-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:16px 0; }
+.tile-card { background:#e3f2fd; border:1px solid #a8bacb; border-radius:6px; padding:8px; min-width:0; }
+.evaluation-tile { display:flex; justify-content:space-between; gap:5px; width:100%; background:none; color:#243b53; border:0; padding:4px 0 8px; cursor:pointer; font:inherit; text-align:left; }
+.evaluation-tile[aria-pressed=true] { color:#0066cc; font-weight:700; }
+.tile-card:has([aria-pressed=true]) { background:#d3e8ff; outline:2px solid #0066cc; }
+.tile-card textarea { font-size:12px; min-height:100px; border:1px solid #cbd2d9; padding:6px; }
+.tile-status { font-size:11px; }
+.selection-tools { justify-content:flex-start; padding:12px; border:1px solid #d9e2ec; border-radius:6px; background:white; }
+.selection-tools .btn { padding:6px 10px; }
+.selection-tools button:disabled { opacity:.45; cursor:default; }
+.teacher-note { margin:16px 0; }
+.clue-warning { margin:12px 0; }
+.assign-form { border-top:1px solid #d9e2ec; padding-top:16px; margin-top:16px; }
+.assign-form .row { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.assign-form input { flex:1 1 190px; min-width:0; }
+.assign-form label { display:block; font-size:12px; font-weight:600; }
+.assign-form .hint { display:block; }
+.sheet-details { margin:20px 0; }
+.sheet-details > summary { cursor:pointer; font-weight:600; }
+{% include "_sheet_styles.html" %}
+@media(max-width:600px) {
+ .evaluation-grid { gap:4px; } .tile-card { padding:4px; }
+ .evaluation-tile { flex-wrap:wrap; }
+ .tile-card textarea { min-height:120px; padding:4px; font-size:11px; }
+}
+@media print {
+ header,.no-print,.edit-only { display:none !important; }
+ .view-only { display:block !important; }
+ body { background:white; padding:0; }
+}
+</style>
+<p class="no-print"><a href="/admin">← Admin console</a></p>
+<div class="sheet-heading">
+    <div><h1>Bingo Sheet {{ sheet.sheet_id }}</h1><p class="hint">{{ sheet.student_name }} · {{ sheet.assigned_email or 'Unassigned' }}</p></div>
+    <div class="actions no-print">
+        <a class="btn secondary" href="/sheet/{{ sheet.sheet_id }}/download">Download .docx</a>
+        <a class="btn secondary" href="/admin/sheet/{{ sheet.sheet_id }}/duplicate">Duplicate sheet</a>
+        <button class="btn secondary" type="button" onclick="window.print()">Print</button>
+    </div>
+</div>
+{% if assign_error %}<div class="notice error" role="alert">{{ assign_error }}</div>{% endif %}
+{% if request.query_params.get('progress_saved') == '1' %}<div class="notice no-print" role="status">Student progress saved.</div>{% endif %}
+{% if request.query_params.get('clues_saved') == '1' %}<div class="notice no-print" role="status">Sheet clues saved.</div>{% endif %}
+<form method="post" id="evaluation-form" class="sheet-editor{% if sheet_tab in ['progress', 'clues'] %} editing{% endif %}" action="/admin/sheet/{{ sheet.sheet_id }}/progress">
+<input type="hidden" name="edit_clues" value="1">
+<div class="sheet-tools no-print">
+    <button class="btn secondary" type="button" id="toggle-edit" aria-expanded="{{ 'true' if sheet_tab in ['progress', 'clues'] else 'false' }}">Edit sheet</button>
+    <div class="actions">
+        <div class="field">
+            <label for="sheet-status">Sheet access</label>
+            <select name="sheet_status" id="sheet-status">
+                {% for value, label in [('open', 'Open - Student can edit'), ('locked', 'Locked - View only'), ('uncompleted', 'Not completed - Locked'), ('na', 'N/A - Not applicable - Locked')] %}
+                <option value="{{ value }}"{% if sheet.evaluation_status == value %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <details class="schedule-control">
+            <summary class="btn secondary">{{ 'Scheduled' if sheet.opens_at or sheet.closes_at else 'Schedule' }}</summary>
+            <div class="schedule-popover">
+                <h2>Schedule access</h2>
+                <div class="field">
+                    <label for="opens-at">Opens at (optional)</label>
+                    <input type="datetime-local" name="opens_at" id="opens-at" value="{{ sheet.schedule_local_value('opens_at') }}">
+                </div>
+                <div class="field">
+                    <label for="closes-at">Locks at (optional)</label>
+                    <input type="datetime-local" name="closes_at" id="closes-at" value="{{ sheet.schedule_local_value('closes_at') }}">
+                </div>
+                <div class="field">
+                    <label for="schedule-timezone">Time zone</label>
+                    <select name="schedule_timezone" id="schedule-timezone">
+                    {% for value, label in [('America/Los_Angeles', 'Pacific - Los Angeles'), ('America/Denver', 'Mountain - Denver'), ('America/Chicago', 'Central - Chicago'), ('America/New_York', 'Eastern - New York'), ('Asia/Kolkata', 'India - Kolkata'), ('UTC', 'UTC')] %}
+                    <option value="{{ value }}"{% if sheet.schedule_timezone == value %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                    </select>
+                </div>
+                <p class="hint">Set sheet access to Open to use the schedule. Manual locks always take priority. Leave both times blank for no schedule.</p>
+                <button type="button" class="btn secondary" id="clear-schedule">Clear times</button>
+                <p class="hint">Click Save changes to apply.</p>
+            </div>
+        </details>
+        <button class="btn" type="submit">Save changes</button>
+    </div>
+</div>
+<div class="sheet-summary">
+    <span>{{ marked|length }} of 25 tiles marked</span>
+    <span>{{ sheet.evaluation_label }}</span>
+    {% if sheet.schedule_summary %}<span>{{ sheet.schedule_summary }}</span>{% endif %}
+    <span>MCQ: {{ sheet.mcq_attempts }} attempts · {{ sheet.mcq_incorrect_attempts }} incorrect</span>
+    <span id="edit-summary" role="status" aria-live="polite">No changes yet.</span>
+</div>
+<div class="edit-only no-print">
+    <div class="selection-tools">
+        <span id="selection-count" role="status" aria-live="polite">0 tiles selected</span>
+        <button type="button" class="btn secondary" id="select-all">Select all</button>
+        <button type="button" class="btn secondary" id="clear-selection">Clear</button>
+        {% for value, label in [('completed', 'Completed'), ('uncompleted', 'Uncompleted'), ('na', 'N/A'), ('', 'Reopen')] %}
+        <button type="button" class="btn secondary apply-status" data-status="{{ value }}" disabled>{{ label }}</button>
+        {% endfor %}
+    </div>
+    <p class="hint">Edit clue text inside a tile. Click its coordinate to select it, then apply a status above.</p>
+    <div class="evaluation-grid" id="evaluation-grid" role="group" aria-label="Edit bingo tiles">
+    {% for row in 'ABCDE' %}
+    {% for column in range(1,6) %}
+        {% set position = row ~ column %}
+        {% set status = (sheet.evaluation_statuses or {}).get(position, '') %}
+        <div class="tile-card">
+            <button type="button" class="evaluation-tile" data-position="{{ position }}" data-original-marked="{{ 'true' if position in marked else 'false' }}" aria-pressed="false" aria-label="Select {{ position }}">
+                <strong>{{ position }} <span class="selection-label"></span></strong>
+                <span class="tile-status">{{ {'completed':'Completed', 'uncompleted':'Uncompleted', 'na':'N/A', '':('Completed' if position in marked else 'Uncompleted')}[status] }}</span>
+            </button>
+            {% if position != 'C3' %}
+            <textarea id="clue-{{ position }}" name="clue_{{ position }}" rows="4" maxlength="500" required aria-label="Clue {{ position }}">{{ clues_by_position.get(position, '') }}</textarea>
+            {% else %}<p class="hint">Multiple-choice question</p><p class="hint">Choose the question below the board.</p>{% endif %}
+        </div>
+    {% endfor %}
+    {% endfor %}
+    </div>
+    <div class="field">
+        <label for="mcq">C3 multiple-choice question</label>
+        <select style="width:100%" name="mcq_id" id="mcq" required>
+            {% for question in mcqs %}<option value="{{ question.id }}"{% if question.id == sheet.multiple_choice_question_id %} selected{% endif %}>{{ question.question }}</option>{% endfor %}
+        </select>
+    </div>
+    <p class="hint clue-warning">Changing a clue clears its saved progress. Changing C3 resets its answer and attempts. Other attempt history is preserved.</p>
+    <details><summary>Keyboard shortcuts</summary><p class="hint">Focus a tile coordinate: arrows move, Space or Enter selects, Shift + arrows or Shift-click selects a range, ⌘/Ctrl + A selects all, and Escape clears selection.</p></details>
+</div>
+{% for position in clues_by_position.keys()|list + ['C3'] %}
+<input type="hidden" name="{{ position }}" value="{{ (sheet.evaluation_statuses or {}).get(position, '') }}">
+{% endfor %}
+<div class="view-only">
+    {% include "_evaluation_note.html" %}
+    {% include "_board.html" %}
+    {% set reveal_answer = true %}
+    {% include "_mcq.html" %}
+</div>
+<div class="edit-only no-print teacher-note field">
+    <label for="note">Teacher message (optional)</label>
+    <textarea id="note" name="note" rows="2" maxlength="1000">{{ sheet.evaluation_note }}</textarea>
+    <div class="actions" style="margin-top:12px">
+        <button class="btn" type="submit">Save changes</button>
+        <a class="btn secondary" href="/admin/sheet/{{ sheet.sheet_id }}">Cancel</a>
+    </div>
+</div>
+</form>
+{% include "_inline_sheet_script.html" %}
+{% endblock %}

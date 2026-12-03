@@ -1,0 +1,118 @@
+<script>
+(() => {
+    const form = document.getElementById('evaluation-form');
+    const grid = document.getElementById('evaluation-grid');
+    const tiles = [...grid.querySelectorAll('.evaluation-tile')];
+    const selected = new Set();
+    const original = new Map(tiles.map(tile => [tile.dataset.position, form.elements.namedItem(tile.dataset.position).value]));
+    const statusField = form.elements.namedItem('sheet_status');
+    const noteField = form.elements.namedItem('note');
+    const originalSheetStatus = statusField.value;
+    const originalNote = noteField.value;
+    const serialize = () => new URLSearchParams(new FormData(form)).toString();
+    const originalForm = serialize();
+    let submitting = false;
+    form.addEventListener('submit', () => { submitting = true; });
+    form.addEventListener('input', updateSummary);
+    form.addEventListener('change', updateSummary);
+    window.addEventListener('beforeunload', event => {
+        if (!submitting && serialize() !== originalForm) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
+    document.getElementById('clear-schedule').addEventListener('click', () => {
+        form.elements.namedItem('opens_at').value = '';
+        form.elements.namedItem('closes_at').value = '';
+        updateSummary();
+    });
+    const toggle = document.getElementById('toggle-edit');
+    function updateToggle() {
+        const editing = form.classList.contains('editing');
+        toggle.textContent = editing ? 'Done editing' : 'Edit sheet';
+        toggle.setAttribute('aria-expanded', String(editing));
+    }
+    toggle.addEventListener('click', () => {
+        form.classList.toggle('editing');
+        updateToggle();
+    });
+    updateToggle();
+    function updateSummary() {
+        document.getElementById('edit-summary').textContent = serialize() !== originalForm ?
+            'Unsaved changes' : 'No changes yet.';
+    }
+    statusField.addEventListener('change', updateSummary);
+    noteField.addEventListener('input', updateSummary);
+    let anchor = null;
+    function updateSelection() {
+        tiles.forEach((tile, index) => {
+            const on = selected.has(index);
+            tile.setAttribute('aria-pressed', String(on));
+            tile.querySelector('.selection-label').textContent = on ? '✓' : '';
+        });
+        document.getElementById('selection-count').textContent = selected.size + ' tiles selected';
+        document.querySelectorAll('.apply-status').forEach(button => { button.disabled = !selected.size; });
+    }
+    function selectRange(from, to) {
+        for (let index = Math.min(from, to); index <= Math.max(from, to); index++) selected.add(index);
+    }
+    tiles.forEach((tile, index) => {
+        tile.addEventListener('click', event => {
+            if (event.shiftKey && anchor !== null) selectRange(anchor, index);
+            else {
+                if (selected.has(index)) selected.delete(index);
+                else selected.add(index);
+                anchor = index;
+            }
+            updateSelection();
+        });
+        tile.addEventListener('keydown', event => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+                event.preventDefault();
+                tiles.forEach((_, index) => selected.add(index));
+                updateSelection();
+                return;
+            }
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                selected.clear();
+                anchor = null;
+                updateSelection();
+                return;
+            }
+            const steps = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -5, ArrowDown: 5};
+            if (!(event.key in steps)) return;
+            event.preventDefault();
+            const next = Math.max(0, Math.min(tiles.length - 1, index + steps[event.key]));
+            if (event.shiftKey) {
+                if (anchor === null) anchor = index;
+                selectRange(anchor, next);
+                updateSelection();
+            } else anchor = next;
+            tiles[next].focus();
+        });
+    });
+    document.getElementById('select-all').addEventListener('click', () => {
+        tiles.forEach((_, index) => selected.add(index));
+        updateSelection();
+    });
+    document.getElementById('clear-selection').addEventListener('click', () => {
+        selected.clear();
+        anchor = null;
+        updateSelection();
+    });
+    document.querySelectorAll('.apply-status').forEach(button => {
+        button.addEventListener('click', () => {
+            selected.forEach(index => {
+                const tile = tiles[index];
+                const status = button.dataset.status;
+                form.elements.namedItem(tile.dataset.position).value = status;
+                const labels = {completed: 'Completed', uncompleted: 'Uncompleted', na: 'N/A'};
+                tile.querySelector('.tile-status').textContent = status ? labels[status] :
+                    (tile.dataset.originalMarked === 'true' ? 'Completed' : 'Uncompleted');
+            });
+            updateSummary();
+        });
+    });
+})();
+</script>
