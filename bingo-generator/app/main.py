@@ -17,6 +17,8 @@ import json
 import logging
 import random
 import secrets
+import re
+import zipfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -35,6 +37,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app import auth
 from app.database import SessionLocal, engine, get_db
 from app.docx_export import render_sheet_docx
+from app.pdf_export import render_sheets_pdf
 from app.migrations import run_migrations
 from app.models import (
     GRID_CELL_COUNT,
@@ -2040,6 +2043,71 @@ async def edit_sheet_details(
     db.commit()
     logger.info("%s updated details for sheet %s", user.email, sheet.sheet_id)
     return RedirectResponse(url=f"/admin/sheet/{sheet.sheet_id}#details" if user.is_admin else f"/sheet/{sheet.sheet_id}", status_code=303)
+
+
+def printable_records(db: Session, sheets: List[BingoSheet]):
+    records = []
+    for sheet in sheets:
+        clues = ordered_clue_texts(db, sheet)
+        question = db.get(MultipleChoiceQuestionList, sheet.multiple_choice_question_id)
+        if len(clues) != GRID_CELL_COUNT or any(not text for text in clues) or question is None:
+            raise ValueError(f"Sheet {sheet.sheet_id} has missing questions and cannot be downloaded.")
+        records.append((sheet, clues, {"question": question.question,
+                                      "options": list(question.options or []),
+                                      "answer": question.answer_key}))
+    return records
+
+
+@app.get("/admin/sheet/{identifier}/pdf")
+def download_sheet_pdf(identifier: str, request: Request, db: Session = Depends(get_db)):
+    user, failure = admin_guard(request, db)
+    if failure:
+        return failure
+    sheet = find_sheet(db, identifier)
+    if sheet is None:
+        return error_page(request, "Sheet not found.", 404, user=user)
+    try:
+        content = render_sheets_pdf(printable_records(db, [sheet]))
+    except ValueError as exc:
+        return error_page(request, str(exc), 400, user=user)
+    filename = re.sub(r"[^A-Za-z0-9_-]", "_", sheet.sheet_id)
+    return Response(content, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="Carnatic_Bingo_{filename}.pdf"'})
+
+
+@app.post("/admin/sheets/download")
+async def download_multiple_sheets(request: Request, db: Session = Depends(get_db)):
+    user, failure = admin_guard(request, db)
+    if failure:
+        return failure
+    form = await request.form()
+    identifiers = list(dict.fromkeys(str(value) for value in form.getlist("sheet_ids")))
+    kind = str(form.get("format", "pdf"))
+    if not 1 <= len(identifiers) <= 100 or kind not in {"pdf", "docx_zip"}:
+        return error_page(request, "Select between 1 and 100 sheets and choose a download format.", 422, user=user)
+    sheets = [find_sheet(db, identifier) for identifier in identifiers]
+    if any(sheet is None for sheet in sheets):
+        return error_page(request, "A selected sheet no longer exists. Refresh the list and try again.", 404, user=user)
+    try:
+        records = printable_records(db, sheets)
+        if kind == "pdf":
+            content = render_sheets_pdf(records)
+            filename, media_type = "Carnatic_Bingo_Sheets.pdf", "application/pdf"
+        else:
+            output = io.BytesIO()
+            with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                for index, (sheet, clues, question) in enumerate(records, 1):
+                    safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", sheet.sheet_id)
+                    archive.writestr(f"{index:03d}_Carnatic_Bingo_{safe_id}.docx",
+                                     render_sheet_docx(sheet, clues, question))
+            content = output.getvalue()
+            filename, media_type = "Carnatic_Bingo_Sheets.zip", "application/zip"
+    except ValueError as exc:
+        return error_page(request, str(exc), 400, user=user)
+    except FileNotFoundError:
+        return error_page(request, "The printable Word template is missing.", 500, user=user)
+    return Response(content, media_type=media_type,
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 @app.get("/sheet/{identifier}/download")

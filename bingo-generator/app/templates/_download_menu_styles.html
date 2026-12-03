@@ -1,0 +1,11 @@
+.download-dropdown { position:relative; display:inline-block; }
+.download-dropdown > summary { list-style:none; user-select:none; border:1px solid #0066cc; border-radius:5px; background:#fff; padding:9px 16px; color:#0066cc; font-size:13px; font-weight:600; cursor:pointer; }
+.download-dropdown > summary::-webkit-details-marker { display:none; }
+.download-dropdown > summary::after { content:none; }
+.download-dropdown > summary:hover { filter:brightness(.95); }
+.download-dropdown > summary:focus-visible { outline:2px solid #0066cc; outline-offset:4px; }
+.download-dropdown > summary[aria-disabled=true] { opacity:.45; cursor:default; }
+.download-dropdown-menu { position:absolute; right:0; top:calc(100% + 6px); min-width:180px; z-index:30; padding:5px; background:#fff; border:1px solid #d9e2ec; border-radius:7px; box-shadow:0 6px 18px #243b531a; }
+.download-dropdown-menu a,.download-dropdown-menu button { display:block; width:100%; padding:10px 12px; border:0; border-radius:4px; font:inherit; font-size:13px; color:#243b53; text-decoration:none; text-align:left; background:#fff; white-space:nowrap; cursor:pointer; }
+.download-dropdown-menu a:hover,.download-dropdown-menu button:hover { background:#edf5fc; color:#0066cc; }
+.download-dropdown-menu a:focus-visible,.download-dropdown-menu button:focus-visible { outline:2px solid #0066cc; outline-offset:-2px; }

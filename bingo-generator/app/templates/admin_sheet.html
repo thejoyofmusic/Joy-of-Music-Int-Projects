@@ -3,6 +3,7 @@
 {% block admin_navigation %}{% endblock %}
 {% block content %}
 <style>
+{% include "_download_menu_styles.html" %}
 .sheet-heading,.sheet-tools,.selection-tools { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .sheet-heading { margin:18px 0; }
 .sheet-heading .hint { margin:6px 0 0; }
@@ -57,7 +58,13 @@
 <div class="sheet-heading">
     <div><h1>Bingo Sheet {{ sheet.sheet_id }}</h1><p class="hint">{{ sheet.student_name }} · {{ sheet.assigned_email or 'Unassigned' }}</p></div>
     <div class="actions no-print">
-        <a class="btn secondary" href="/sheet/{{ sheet.sheet_id }}/download">Download .docx</a>
+        <details class="download-dropdown">
+            <summary class="btn secondary">Download</summary>
+            <div class="download-dropdown-menu">
+                <a href="/admin/sheet/{{ sheet.sheet_id }}/pdf">PDF (.pdf)</a>
+                <a href="/sheet/{{ sheet.sheet_id }}/download">Word (.docx)</a>
+            </div>
+        </details>
         <a class="btn secondary" href="/admin/sheet/{{ sheet.sheet_id }}/duplicate">Duplicate sheet</a>
         <button class="btn secondary" type="button" onclick="window.print()">Print</button>
     </div>

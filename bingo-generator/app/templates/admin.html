@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin console · Carnatic Bingo</title>
     <style>
+        {% include "_download_menu_styles.html" %}
         * { box-sizing: border-box; }
         body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 20px; background: #f4f6f8; color: #243b53; }
         .container { max-width: 1050px; margin: 0 auto; }
@@ -89,6 +90,22 @@
         .empty { padding: 26px 16px; text-align: center; color: #829ab1; font-size: 13px; }
         .note { margin: 12px 0 0; font-size: 12px; color: #829ab1; line-height: 1.6; }
         .notice { margin: 10px 0 0; padding: 8px 10px; border-radius: 4px; font-size: 13px; background: #fffbea; color: #8d2b0b; border: 1px solid #f0b429; }
+        .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+        .sheet-select { width:34px; padding-right:0; }
+        input[type=checkbox] { accent-color:#0066cc; width:16px; height:16px; cursor:pointer; }
+        .bulk-download { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:12px 0 18px; font-size:12px; }
+        .bulk-download label { display:flex; align-items:center; gap:6px; }
+        .bulk-download select { padding:7px; border:1px solid #cbd2d9; border-radius:4px; background:white; color:#243b53; font:inherit; }
+        .bulk-download button:disabled { opacity:.45; cursor:default; }
+        .sheet-download-popover { position:fixed; inset:auto; margin:0; width:242px; max-width:calc(100vw - 24px); padding:6px; border:1px solid #d9e2ec; border-radius:10px; background:#fff; color:#243b53; box-shadow:0 8px 28px #243b5326; }
+        .download-menu-heading { margin:6px 10px 8px; color:#829ab1; font-size:10px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+        .sheet-download-popover a { display:flex; align-items:center; gap:10px; padding:10px; border-radius:6px; text-decoration:none; color:#243b53; }
+        .sheet-download-popover a:hover { background:#f0f5fa; }
+        .sheet-download-popover a:focus-visible { outline:2px solid #0066cc; outline-offset:-2px; }
+        .file-format { display:flex; align-items:center; justify-content:center; flex:0 0 34px; height:38px; border-radius:5px; font-size:10px; font-weight:700; background:#fff0ed; color:#b33a2e; }
+        .file-format.word { background:#eaf2ff; color:#0066cc; }
+        .file-info strong { display:block; font-size:13px; margin-bottom:3px; }
+        .file-info small { display:block; font-size:11px; color:#829ab1; }
         .search { align-items:flex-end; }
         .search input[type=search] { align-self:flex-end; }
         .progress-filter { display:flex; flex-direction:column; gap:4px; }
@@ -245,6 +262,7 @@
             <table>
                 <thead>
                     <tr>
+                        <th class="sheet-select"><span class="sr-only">Select sheet</span></th>
                         <th>Sheet ID</th>
                         {% if needs_assignment %}<th>Assigned to</th>{% endif %}
                         <th>Progress</th>
@@ -257,6 +275,7 @@
                 <tbody>
                     {% for row in sheets %}
                     <tr>
+                        <td class="sheet-select"><input class="download-sheet-checkbox" type="checkbox" form="bulk-download-form" name="sheet_ids" value="{{ row.sheet_id }}" aria-label="Select sheet {{ row.sheet_id }} for download"></td>
                         <td class="sid">{{ row.sheet_id }}</td>
                         {% if needs_assignment %}
                         <td>{{ row.assigned_email or 'Unassigned' }}</td>
@@ -280,7 +299,7 @@
                                 <a href="/admin/sheet/{{ row.sheet_id }}">Open</a>
                                 <a class="btn secondary" href="/admin/sheet/{{ row.sheet_id }}/duplicate">Duplicate</a>
                                 <a class="icon-action row-edit" href="/admin/sheet/{{ row.sheet_id }}/edit" title="Edit sheet" aria-label="Edit sheet {{ row.sheet_id }}">{{ action_icon('edit') }}</a>
-                                <a class="icon-action" href="/sheet/{{ row.sheet_id }}/download" title="Download sheet" aria-label="Download sheet {{ row.sheet_id }}">{{ action_icon('download') }}</a>
+                                <button type="button" class="icon-action" popovertarget="sheet-download-menu" data-sheet-download="{{ row.sheet_id }}" data-pdf-url="/admin/sheet/{{ row.sheet_id }}/pdf" data-word-url="/sheet/{{ row.sheet_id }}/download" title="Download sheet" aria-label="Download sheet {{ row.sheet_id }}">{{ action_icon('download') }}</button>
                                 <form class="row-delete" method="post" action="/admin/sheet/{{ row.sheet_id }}/delete"
                                       onsubmit="return confirm('Permanently delete this bingo sheet and its saved progress?');">
                                     <button type="submit" class="icon-action delete-action" title="Delete sheet" aria-label="Delete sheet {{ row.sheet_id }}">{{ action_icon('trash') }}</button>
@@ -306,6 +325,17 @@
         </div>
         {% endmacro %}
 
+        <form id="bulk-download-form" class="bulk-download" method="post" action="/admin/sheets/download">
+            <label><input type="checkbox" id="select-visible-sheets"> Select visible sheets</label>
+            <span id="download-count" role="status" aria-live="polite">0 selected</span>
+            <details class="download-dropdown" id="bulk-download-menu" inert>
+                <summary class="btn secondary" id="download-selected" aria-disabled="true">Download selected</summary>
+                <div class="download-dropdown-menu">
+                    <button type="submit" name="format" value="pdf">PDF (combined)</button>
+                    <button type="submit" name="format" value="docx_zip">Word files (.zip)</button>
+                </div>
+            </details>
+        </form>
         <div id="sheet-results">
             <section aria-labelledby="students-heading">
                 <h2 id="students-heading">Students and bingo sheets</h2>
@@ -388,6 +418,55 @@
             {% endif %}
         </div>
     </div>
+    <div id="sheet-download-menu" class="sheet-download-popover" popover aria-label="Download format">
+        <a id="download-menu-pdf" href="#">
+            <span class="file-format" aria-hidden="true">PDF</span>
+            <span class="file-info"><strong>PDF</strong></span>
+        </a>
+        <a id="download-menu-word" href="#">
+            <span class="file-format word" aria-hidden="true">DOCX</span>
+            <span class="file-info"><strong>Word (.docx)</strong></span>
+        </a>
+    </div>
+    <script>
+    (() => {
+        const menu = document.getElementById('sheet-download-menu');
+        let trigger;
+        function positionMenu() {
+            if (!trigger || !menu.matches(':popover-open')) return;
+            const rect = trigger.getBoundingClientRect();
+            const width = menu.offsetWidth;
+            const height = menu.offsetHeight;
+            const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+            const top = rect.bottom + height + 8 <= window.innerHeight - 12 ?
+                rect.bottom + 8 : Math.max(12, rect.top - height - 8);
+            menu.style.left = left + 'px';
+            menu.style.top = top + 'px';
+        }
+        document.addEventListener('click', event => {
+            const button = event.target.closest('[data-sheet-download]');
+            if (!button) return;
+            trigger = button;
+            document.getElementById('download-menu-pdf').href = button.dataset.pdfUrl;
+            document.getElementById('download-menu-word').href = button.dataset.wordUrl;
+        });
+        menu.addEventListener('toggle', positionMenu);
+        menu.addEventListener('click', event => {
+            if (event.target.closest('a')) menu.hidePopover();
+        });
+        function closeMenu() {
+            if (menu.matches(':popover-open')) menu.hidePopover();
+        }
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && menu.matches(':popover-open')) {
+                closeMenu();
+                trigger?.focus();
+            }
+        });
+        window.addEventListener('resize', closeMenu);
+        document.addEventListener('scroll', closeMenu, true);
+    })();
+    </script>
     <dialog class="generate-dialog" id="generate-dialog" aria-labelledby="generate-title">
         <h2 id="generate-title">Generate bingo sheets</h2>
         <p class="hint" id="generate-student"></p>
@@ -420,6 +499,37 @@
         document.getElementById('cancel-generate').addEventListener('click', () => generateDialog.close());
     </script>
     <script>
+        const bulkDownloadForm = document.getElementById('bulk-download-form');
+        const selectVisibleSheets = document.getElementById('select-visible-sheets');
+        function updateDownloadSelection() {
+            const boxes = [...document.querySelectorAll('.download-sheet-checkbox')];
+            const count = boxes.filter(box => box.checked).length;
+            document.getElementById('download-count').textContent = count + ' selected';
+            const unavailable = count === 0 || count > 100;
+            document.getElementById('download-selected').setAttribute('aria-disabled', String(unavailable));
+            const menu = document.getElementById('bulk-download-menu');
+            menu.toggleAttribute('inert', unavailable);
+            if (unavailable) menu.open = false;
+            selectVisibleSheets.checked = boxes.length > 0 && count === boxes.length;
+            selectVisibleSheets.indeterminate = count > 0 && count < boxes.length;
+        }
+        selectVisibleSheets.addEventListener('change', () => {
+            document.querySelectorAll('.download-sheet-checkbox').forEach(box => { box.checked = selectVisibleSheets.checked; });
+            updateDownloadSelection();
+        });
+        document.addEventListener('change', event => {
+            if (event.target.matches('.download-sheet-checkbox')) updateDownloadSelection();
+        });
+        bulkDownloadForm.addEventListener('submit', event => {
+            document.getElementById('bulk-download-menu').open = false;
+            const count = document.querySelectorAll('.download-sheet-checkbox:checked').length;
+            if (count < 1 || count > 100) {
+                event.preventDefault();
+                window.alert('Select between 1 and 100 sheets.');
+            }
+        });
+    </script>
+    <script>
         const searchForm = document.getElementById('admin-search');
         const searchInput = searchForm.elements.q;
         const clearSearch = document.getElementById('clear-search');
@@ -448,6 +558,7 @@
                 if (controller.signal.aborted) return;
                 if (!sheets || !resultSummary) throw new Error('Search unavailable');
                 document.getElementById(sheets.id).replaceWith(sheets);
+                updateDownloadSelection();
                 summary.textContent = resultSummary.textContent;
                 history.replaceState(null, '', url);
             } catch (error) {
