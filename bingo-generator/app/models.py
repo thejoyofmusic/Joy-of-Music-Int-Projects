@@ -216,6 +216,7 @@ class BingoSheet(Base):
     evaluation_note = Column(String, nullable=False, default="")
     marked_cells = Column(JSON, nullable=False, default=list)
     last_activity_at = Column(DateTime, nullable=True)
+    progress_updated_at = Column(DateTime, nullable=True)
     mcq_solved = Column(Boolean, nullable=False, default=False, server_default=false())
     mcq_attempts = Column(Integer, nullable=False, default=0, server_default="0")
     # Bit 0 represents choice A, bit 1 choice B, and so on.

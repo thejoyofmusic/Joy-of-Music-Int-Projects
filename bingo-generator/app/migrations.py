@@ -258,6 +258,13 @@ MIGRATIONS: tuple[Migration, ...] = (
             "ALTER TABLE bingo_sheet ADD COLUMN schedule_timezone VARCHAR NOT NULL DEFAULT 'America/Los_Angeles'",
         ),
     ),
+    Migration(
+        version=18,
+        name="progress_updated_at",
+        statements=(
+            "ALTER TABLE bingo_sheet ADD COLUMN progress_updated_at TIMESTAMP",
+        ),
+    ),
 )
 
 
