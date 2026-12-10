@@ -306,7 +306,7 @@ def assigned_sheet_count(db: Session, email: str) -> int:
         return 0
     return (
         db.query(func.count(BingoSheet.id))
-        .filter(func.lower(BingoSheet.assigned_email) == canonical)
+        .filter(func.lower(BingoSheet.assigned_email) == canonical, BingoSheet.archived_at.is_(None))
         .scalar()
         or 0
     )
@@ -316,7 +316,10 @@ def can_access_sheet(user: User, sheet: BingoSheet) -> bool:
     """Admins see every sheet; everyone else only their own assignment."""
     if user.is_admin:
         return True
-    return normalize_email(sheet.assigned_email) == normalize_email(user.email)
+    return (
+        sheet.archived_at is None
+        and normalize_email(sheet.assigned_email) == normalize_email(user.email)
+    )
 
 
 def landing_url(db: Session, user: User) -> Optional[str]:

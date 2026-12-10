@@ -220,6 +220,25 @@
             </div>
         </details>
 
+        {% if affected and sheet_action in ['assign', 'archive', 'restore'] %}
+        <div class="notice" role="status">{{ {'assign': 'Assigned', 'archive': 'Archived', 'restore': 'Restored'}[sheet_action] }} {{ affected }} bingo sheet{{ '' if affected == 1 else 's' }}.</div>
+        {% endif %}
+        <details class="panel">
+            <summary>Auto-assign unassigned sheets</summary>
+            <form method="post" action="/admin/sheets/auto-assign" class="field-grid">
+                <div class="field">
+                    <label for="auto-emails">Student emails</label>
+                    <textarea id="auto-emails" name="emails" rows="4" required></textarea>
+                    <p class="hint">Enter up to 100 emails, separated by commas or new lines. Each email gets one active unassigned sheet, oldest first.</p>
+                </div>
+                <div class="field">
+                    <label for="auto-teacher">Teacher name (optional)</label>
+                    <input id="auto-teacher" name="teacher_name" maxlength="120">
+                </div>
+                <div><button class="btn" type="submit">Auto-assign sheets</button></div>
+            </form>
+        </details>
+
         <form class="search" id="admin-search" method="get" action="/admin" role="search">
             <input type="search" name="q" value="{{ query }}" placeholder="Name, email, WhatsApp or sheet ID" aria-label="Search students and bingo sheets" autocomplete="off">
             <div class="progress-filter">
@@ -236,6 +255,30 @@
                 {% for value, label in [('updated_desc', 'Recently updated'), ('updated_asc', 'Oldest update'), ('progress_desc', 'Highest progress'), ('progress_asc', 'Lowest progress'), ('name', 'Student name')] %}
                     <option value="{{ value }}"{% if sort_order == value %} selected{% endif %}>{{ label }}</option>
                 {% endfor %}
+                </select>
+            </div>
+            <div class="progress-filter">
+                <label for="assignment-filter">Assignment</label>
+                <select id="assignment-filter" name="assignment">
+                    {% for value, label in [('all', 'All assignments'), ('assigned', 'Assigned'), ('unassigned', 'Unassigned')] %}
+                    <option value="{{ value }}"{% if assignment_filter == value %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="progress-filter">
+                <label for="assigned-date-filter">Date assigned (Pacific)</label>
+                <input type="date" id="assigned-date-filter" name="assigned_date" value="{{ assigned_date_filter or '' }}">
+            </div>
+            <div class="progress-filter">
+                <label for="teacher-filter">Teacher name</label>
+                <input type="search" id="teacher-filter" name="teacher" value="{{ teacher_filter }}">
+            </div>
+            <div class="progress-filter">
+                <label for="archive-filter">Archive status</label>
+                <select id="archive-filter" name="archive">
+                    {% for value, label in [('active', 'Active'), ('archived', 'Archived'), ('all', 'All sheets')] %}
+                    <option value="{{ value }}"{% if archive_filter == value %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
                 </select>
             </div>
             <button type="submit" class="btn">Search</button>
@@ -264,7 +307,9 @@
                     <tr>
                         <th class="sheet-select"><span class="sr-only">Select sheet</span></th>
                         <th>Sheet ID</th>
-                        {% if needs_assignment %}<th>Assigned to</th>{% endif %}
+                        <th>Assigned to</th>
+                        <th>Date assigned (Pacific)</th>
+                        <th>Teacher</th>
                         <th>Progress</th>
                         <th>Updated (Pacific)</th>
                         <th>C3 answer</th>
@@ -275,11 +320,11 @@
                 <tbody>
                     {% for row in sheets %}
                     <tr>
-                        <td class="sheet-select"><input class="download-sheet-checkbox" type="checkbox" form="bulk-download-form" name="sheet_ids" value="{{ row.sheet_id }}" aria-label="Select sheet {{ row.sheet_id }} for download"></td>
-                        <td class="sid">{{ row.sheet_id }}</td>
-                        {% if needs_assignment %}
+                        <td class="sheet-select"><input class="download-sheet-checkbox" type="checkbox" form="bulk-download-form" name="sheet_ids" value="{{ row.sheet_id }}" aria-label="Select sheet {{ row.sheet_id }}"></td>
+                        <td class="sid">{{ row.sheet_id }}{% if row.archived_at %}<br><span class="hint">Archived</span>{% endif %}</td>
                         <td>{{ row.assigned_email or 'Unassigned' }}</td>
-                        {% endif %}
+                        <td>{{ row.assigned_date or ('Unknown' if row.assigned_email else '—') }}</td>
+                        <td>{{ row.teacher_name or '—' }}</td>
                         {% set stats = sheet_progress[row.id] %}
                         <td class="progress-cell">
                             <span class="progress-label">{{ stats.label }}</span>
@@ -305,7 +350,7 @@
                                     <button type="submit" class="icon-action delete-action" title="Delete sheet" aria-label="Delete sheet {{ row.sheet_id }}">{{ action_icon('trash') }}</button>
                                 </form>
                             </div>
-                            {% if needs_assignment and assignment_accounts %}
+                            {% if needs_assignment and assignment_accounts and not row.archived_at %}
                             <form class="sheet-actions" method="post" action="/admin/sheets/assign">
                                 <input type="hidden" name="sheet_id" value="{{ row.sheet_id }}">
                                 <select name="assigned_email" aria-label="Student for sheet {{ row.sheet_id }}" required>
@@ -331,10 +376,15 @@
             <details class="download-dropdown" id="bulk-download-menu" inert>
                 <summary class="btn secondary" id="download-selected" aria-disabled="true">Download selected</summary>
                 <div class="download-dropdown-menu">
-                    <button type="submit" name="format" value="pdf">PDF (combined)</button>
-                    <button type="submit" name="format" value="docx_zip">Word files (.zip)</button>
+                    <button type="submit" formnovalidate name="format" value="pdf">PDF (combined)</button>
+                    <button type="submit" formnovalidate name="format" value="docx_zip">Word files (.zip)</button>
                 </div>
             </details>
+            <label>Student email <input type="email" name="assigned_email" autocomplete="off"></label>
+            <label>Teacher name <input name="teacher_name" maxlength="120" placeholder="Optional"></label>
+            <button type="submit" class="btn secondary selected-action" formaction="/admin/sheets/manage" name="action" value="assign" disabled>Assign selected</button>
+            <button type="submit" class="btn secondary selected-action" formaction="/admin/sheets/manage" name="action" value="archive" formnovalidate disabled>Archive selected</button>
+            <button type="submit" class="btn secondary selected-action" formaction="/admin/sheets/manage" name="action" value="restore" formnovalidate disabled>Restore selected</button>
         </form>
         <div id="sheet-results">
             <section aria-labelledby="students-heading">
@@ -506,6 +556,9 @@
             const count = boxes.filter(box => box.checked).length;
             document.getElementById('download-count').textContent = count + ' selected';
             const unavailable = count === 0 || count > 100;
+            bulkDownloadForm.querySelectorAll('.selected-action').forEach(button => {
+                button.disabled = unavailable;
+            });
             document.getElementById('download-selected').setAttribute('aria-disabled', String(unavailable));
             const menu = document.getElementById('bulk-download-menu');
             menu.toggleAttribute('inert', unavailable);
@@ -571,6 +624,10 @@
         searchInput.addEventListener('input', scheduleSearch);
         searchForm.elements.progress.addEventListener('change', scheduleSearch);
         searchForm.elements.sort.addEventListener('change', scheduleSearch);
+        searchForm.elements.assignment.addEventListener('change', scheduleSearch);
+        searchForm.elements.assigned_date.addEventListener('change', scheduleSearch);
+        searchForm.elements.teacher.addEventListener('input', scheduleSearch);
+        searchForm.elements.archive.addEventListener('change', scheduleSearch);
         clearSearch.addEventListener('click', () => {
             searchInput.value = '';
             searchInput.focus();

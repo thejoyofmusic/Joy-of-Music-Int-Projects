@@ -1,9 +1,11 @@
-            {% if is_admin %}
+            {% if is_admin and not sheet.archived_at %}
             <form class="assign-form no-print" method="post" action="/admin/sheet/{{ sheet.sheet_id }}/assign">
                 <label for="assigned_email">Assigned Gmail account</label>
                 <div class="row">
                     <input type="email" id="assigned_email" name="assigned_email"
                            value="{{ sheet.assigned_email or '' }}" placeholder="student@gmail.com">
+                    <input name="teacher_name" value="{{ sheet.teacher_name or '' }}" maxlength="120"
+                           placeholder="Teacher name (optional)" aria-label="Teacher name">
                     <button type="submit" class="btn">Save assignment</button>
                 </div>
                 <span class="hint">Leave blank to make this sheet admin-only. The account is granted access on its next sign-in.</span>

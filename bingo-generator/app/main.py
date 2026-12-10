@@ -20,7 +20,7 @@ import secrets
 import re
 import zipfile
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -366,6 +366,7 @@ def create_sheet(
         parent_email=payload.parent_email,
         parent_whatsapp=payload.parent_whatsapp,
         assigned_email=assigned_email,
+        assigned_at=datetime.now(timezone.utc).replace(tzinfo=None) if assigned_email else None,
         marked_cells=[],
         question_list=list(payload.question_list),
         multiple_choice_question_id=payload.multiple_choice_question_id,
@@ -702,6 +703,12 @@ def admin_home(
     saved: int = 0,
     progress: str = "all",
     sort: str = "updated_desc",
+    assignment: str = "all",
+    assigned_date: str = "",
+    teacher: str = "",
+    archive: str = "active",
+    affected: int = 0,
+    sheet_action: str = "",
     db: Session = Depends(get_db),
 ):
     """Search sheets by ID, student or parent details, or assigned email."""
@@ -713,6 +720,15 @@ def admin_home(
         return error_page(request, "Choose a progress filter from the list.", 422, user=user)
     if sort not in {"updated_desc", "updated_asc", "progress_desc", "progress_asc", "name"}:
         return error_page(request, "Choose a sort order from the list.", 422, user=user)
+    if assignment not in {"all", "assigned", "unassigned"} or archive not in {"active", "archived", "all"}:
+        return error_page(request, "Choose an assignment status and archive status from the list.", 422, user=user)
+    if assigned_date:
+        try:
+            assigned_date = date.fromisoformat(assigned_date).isoformat()
+        except ValueError:
+            return error_page(request, "Choose a valid assignment date.", 422, user=user)
+    teacher = teacher.strip()
+    tracking_filter = assignment != "all" or assigned_date or teacher or archive != "active"
     search = q.strip()
     sheet_query = db.query(BingoSheet).order_by(BingoSheet.id.desc())
     account_query = db.query(User).filter(User.role != "admin").order_by(User.email)
@@ -748,9 +764,19 @@ def admin_home(
     sheet_progress = {}
     for sheet in sheet_query.all():
         email = normalize_email(sheet.assigned_email)
-        board_counts[email] = board_counts.get(email, 0) + 1
+        if sheet.archived_at is None:
+            board_counts[email] = board_counts.get(email, 0) + 1
+        if archive != "all" and bool(sheet.archived_at) != (archive == "archived"):
+            continue
+        if assignment != "all" and bool(email) != (assignment == "assigned"):
+            continue
+        if assigned_date and sheet.assigned_date != assigned_date:
+            continue
+        if teacher.casefold() not in (sheet.teacher_name or "").casefold():
+            continue
         summary = progress_summary(sheet)
         sheet_progress[sheet.id] = summary
+        # Existing progress and search filters apply within the matching sheets.
         if progress == "no_sheets":
             continue
         if progress == "locked" and not summary["locked"]:
@@ -770,9 +796,12 @@ def admin_home(
 
     previews_by_student = {email: [] for email in known_accounts}
     other_previews = []
-    for draft in db.query(BingoPreview).filter_by(
-        owner_email=user.email, result_url=None,
-    ).order_by(BingoPreview.revision.desc(), BingoPreview.token).all():
+    drafts = []
+    if not tracking_filter:
+        drafts = db.query(BingoPreview).filter_by(
+            owner_email=user.email, result_url=None,
+        ).order_by(BingoPreview.revision.desc(), BingoPreview.token).all()
+    for draft in drafts:
         email = normalize_email(draft.items[0].get("assigned_email"))
         draft_fields = (
             str(item.get(field) or "").casefold()
@@ -799,7 +828,7 @@ def admin_home(
         previews_by_student = {email: [] for email in known_accounts}
     if progress == "no_sheets":
         accounts = [account for account in accounts if not board_counts.get(account.email, 0)]
-    elif progress != "all":
+    elif progress != "all" or tracking_filter:
         accounts = [account for account in accounts if sheets_by_student[account.email]]
     def ordered_sheets(rows):
         if sort == "updated_desc":
@@ -832,6 +861,9 @@ def admin_home(
             "user": user,
             "query": search,
             "progress_filter": progress, "sort_order": sort,
+            "assignment_filter": assignment, "assigned_date_filter": assigned_date,
+            "teacher_filter": teacher, "archive_filter": archive,
+            "affected": affected, "sheet_action": sheet_action,
             "sheet_progress": sheet_progress,
             "matched": len(other_sheets) + sum(map(len, sheets_by_student.values())),
             "accounts": accounts,
@@ -1471,6 +1503,7 @@ def admin_delete_sheet(identifier: str, request: Request, db: Session = Depends(
 
 def assign_sheet(sheet: BingoSheet, email: Optional[str]) -> None:
     if normalize_email(sheet.assigned_email) != normalize_email(email):
+        sheet.assigned_at = datetime.now(timezone.utc).replace(tzinfo=None) if email else None
         sheet.marked_cells = [position for position in sheet.marked if position != MCQ_POSITION]
         sheet.mcq_incorrect_attempts = 0
         sheet.mcq_wrong_choices = 0
@@ -1504,7 +1537,13 @@ async def admin_assign_sheet(
             request, "admin_sheet.html", context, status_code=422
         )
 
+    teacher = str(form.get("teacher_name", sheet.teacher_name or "")).strip()
+    if len(teacher) > 120:
+        return error_page(request, "Use 120 characters or fewer for the teacher name.", 422, user=user)
+    if sheet.archived_at is not None:
+        return error_page(request, "Restore the sheet before changing its assignment.", 409, user=user)
     assign_sheet(sheet, assignment.assigned_email)
+    sheet.teacher_name = teacher or None
     db.commit()
     logger.info(
         "Admin %s assigned sheet %s to %s",
@@ -1532,9 +1571,105 @@ async def admin_assign_existing(request: Request, db: Session = Depends(get_db))
     except ValidationError as exc:
         return error_page(request, validation_error_message(exc), 422, user=user)
 
+    if sheet.archived_at is not None:
+        return error_page(request, "Restore the sheet before changing its assignment.", 409, user=user)
     assign_sheet(sheet, assignment.assigned_email)
     db.commit()
     return RedirectResponse(url="/admin", status_code=303)
+
+
+@app.post("/admin/sheets/manage")
+async def admin_manage_sheets(request: Request, db: Session = Depends(get_db)):
+    user, failure = admin_guard(request, db)
+    if failure:
+        return failure
+
+    form = await request.form()
+    identifiers = list(dict.fromkeys(str(value) for value in form.getlist("sheet_ids")))
+    action = form.get("action")
+    if not 1 <= len(identifiers) <= 100 or action not in {"assign", "archive", "restore"}:
+        return error_page(request, "Select between 1 and 100 sheets and choose an action.", 422, user=user)
+    sheets = db.query(BingoSheet).filter(BingoSheet.sheet_id.in_(identifiers)).all()
+    if len(sheets) != len(identifiers):
+        return error_page(request, "A selected sheet no longer exists. Refresh the list and try again.", 404, user=user)
+
+    if action == "assign":
+        teacher = str(form.get("teacher_name") or "").strip()
+        if len(teacher) > 120:
+            return error_page(request, "Use 120 characters or fewer for the teacher name.", 422, user=user)
+        try:
+            email = SheetAssignment(assigned_email=form.get("assigned_email")).assigned_email
+        except ValidationError as exc:
+            return error_page(request, validation_error_message(exc), 422, user=user)
+        if not email:
+            return error_page(request, "Enter an email for the selected sheets.", 422, user=user)
+        if any(sheet.archived_at is not None for sheet in sheets):
+            return error_page(request, "Restore archived sheets before changing their assignments.", 409, user=user)
+        for sheet in sheets:
+            assign_sheet(sheet, email)
+            if teacher:
+                sheet.teacher_name = teacher
+    elif action == "archive":
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        for sheet in sheets:
+            if sheet.archived_at is None:
+                sheet.archived_at = now
+    else:
+        for sheet in sheets:
+            sheet.archived_at = None
+
+    db.commit()
+    archive_filter = "archived" if action == "archive" else "active"
+    return RedirectResponse(
+        f"/admin?archive={archive_filter}&sheet_action={action}&affected={len(sheets)}", status_code=303
+    )
+
+
+@app.post("/admin/sheets/auto-assign")
+async def admin_auto_assign_sheets(request: Request, db: Session = Depends(get_db)):
+    user, failure = admin_guard(request, db)
+    if failure:
+        return failure
+
+    form = await request.form()
+    teacher = str(form.get("teacher_name") or "").strip()
+    if len(teacher) > 120:
+        return error_page(request, "Use 120 characters or fewer for the teacher name.", 422, user=user)
+    entries = re.split(r"[\s,;]+", str(form.get("emails") or "").strip())
+    try:
+        emails = list(dict.fromkeys(
+            SheetAssignment(assigned_email=entry).assigned_email for entry in entries if entry
+        ))
+    except ValidationError as exc:
+        return error_page(request, validation_error_message(exc), 422, user=user)
+    if not 1 <= len(emails) <= 100:
+        return error_page(request, "Enter between 1 and 100 distinct email addresses.", 422, user=user)
+
+    available = db.query(BingoSheet).filter(
+        BingoSheet.assigned_email.is_(None), BingoSheet.archived_at.is_(None)
+    )
+    sheets = available.order_by(BingoSheet.id).limit(len(emails)).all()
+    if len(sheets) < len(emails):
+        return error_page(
+            request, f"Only {len(sheets)} active unassigned sheets are available for {len(emails)} emails.",
+            409, user=user,
+        )
+
+    # Lock the chosen rows and recheck eligibility before assigning any of them.
+    claimed = available.filter(BingoSheet.id.in_([sheet.id for sheet in sheets])).update(
+        {BingoSheet.assigned_at: BingoSheet.assigned_at}, synchronize_session=False
+    )
+    if claimed != len(sheets):
+        db.rollback()
+        return error_page(request, "Available sheets changed. Review the list and try again.", 409, user=user)
+
+    for sheet, email in zip(sheets, emails):
+        db.refresh(sheet)
+        assign_sheet(sheet, email)
+        if teacher:
+            sheet.teacher_name = teacher
+    db.commit()
+    return RedirectResponse(f"/admin?sheet_action=assign&affected={len(sheets)}", status_code=303)
 
 
 def update_student_details(db: Session, account: User, details: dict[str, str]) -> None:
@@ -1776,7 +1911,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
 
     sheets = (
         db.query(BingoSheet)
-        .filter(func.lower(BingoSheet.assigned_email) == user.email)
+        .filter(func.lower(BingoSheet.assigned_email) == user.email, BingoSheet.archived_at.is_(None))
         .order_by(BingoSheet.id.desc())
         .all()
     )
