@@ -9,7 +9,7 @@ from app.main import app, random_board, ordered_clue_texts
 from app.models import BingoQuestionList, MultipleChoiceQuestionList, BingoSheet, User
 from app.seed import seed_bingo_questions
 from tests.auth_helpers import session_cookie_value
-from conftest import BINGO_ROOT
+from conftest import BINGO_RESOURCES
 
 
 @pytest.fixture
@@ -24,7 +24,7 @@ def bank(tmp_path):
             question="Original C3", options=["First", "Second"], answer_key="A",
         ))
         db.commit()
-        seed_bingo_questions(db, BINGO_ROOT)
+        seed_bingo_questions(db, BINGO_RESOURCES)
 
     def override_db():
         with sessions() as db:
@@ -52,7 +52,7 @@ def test_question_bank_add_tag_archive_and_restart(bank):
     with sessions() as db:
         clue = db.query(BingoQuestionList).filter_by(text="A new concert clue").one()
         clue_id = clue.id
-        seed_bingo_questions(db, BINGO_ROOT)
+        seed_bingo_questions(db, BINGO_RESOURCES)
         assert db.get(BingoQuestionList, clue_id).active
         assert db.get(BingoQuestionList, clue_id).difficulty == "hard"
     assert "A new concert clue" in client.get("/admin/questions?difficulty=hard&q=concert").text
@@ -63,7 +63,7 @@ def test_question_bank_add_tag_archive_and_restart(bank):
     response = client.post(f"/admin/questions/clues/{clue_id}/status", data={"action": "archive"})
     assert "A new concert clue" in response.text
     with sessions() as db:
-        seed_bingo_questions(db, BINGO_ROOT)
+        seed_bingo_questions(db, BINGO_RESOURCES)
         assert not db.get(BingoQuestionList, clue_id).active
     assert client.post(f"/admin/questions/clues/{clue_id}/status",
                        data={"action": "restore"}).status_code == 200
@@ -87,7 +87,7 @@ def test_clue_edit_preserves_assigned_sheet_and_retired_source(bank):
     })
     assert response.status_code == 200
     with sessions() as db:
-        seed_bingo_questions(db, BINGO_ROOT)
+        seed_bingo_questions(db, BINGO_RESOURCES)
         old = db.get(BingoQuestionList, clue_id)
         assert old.text == original_text
         assert not old.active
@@ -171,7 +171,7 @@ def test_delete_hides_question_and_preserves_existing_sheet(bank, kind, model):
     assert client.post(f"/admin/questions/{kind}/{question_id}/status",
                        data={"action": "restore"}).status_code == 404
     with sessions() as db:
-        seed_bingo_questions(db, BINGO_ROOT)
+        seed_bingo_questions(db, BINGO_RESOURCES)
         question = db.get(model, question_id)
         assert question.deleted and not question.active
         sheet = db.query(BingoSheet).filter_by(sheet_id="CB-DELETE").one()

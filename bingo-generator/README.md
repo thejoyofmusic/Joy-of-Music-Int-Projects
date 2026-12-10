@@ -133,7 +133,11 @@ are excluded when reading clues. Each generated board draws 24 distinct clues.
 On startup, the app synchronizes the current source list and retains older
 clue records for sheets that already reference them.
 
-### Reference template (`input_reference_bingo_sheet.docx`)
+### Word files in `resources/`
+
+The question and multiple-choice documents seed the database.
+
+The printable layout comes from `input_reference_bingo_sheet.docx`.
 
 The generator **copies** this file for every new sheet, then only replaces:
 

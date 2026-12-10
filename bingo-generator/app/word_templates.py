@@ -10,6 +10,8 @@ from docx import Document
 
 from app.database import PROJECT_ROOT
 
+RESOURCE_DIR = PROJECT_ROOT / "resources"
+
 CONCERT_LIST_FILENAME = "input_bingo_questions.docx"
 MCQ_LIST_FILENAME = "input_multiple_choice_Q&A.docx"
 TEMPLATE_FILENAME = "input_reference_bingo_sheet.docx"
@@ -31,7 +33,7 @@ _ANSWER_RE = re.compile(r"^Answer:\s*([A-D])\s*$", re.IGNORECASE)
 
 
 def get_template_path(root: str | None = None) -> str:
-    bingo_root = root or os.environ.get("BINGO_ROOT", str(PROJECT_ROOT))
+    bingo_root = root or os.environ.get("BINGO_ROOT", str(RESOURCE_DIR))
     path = os.environ.get(
         "BINGO_TEMPLATE_FILE", os.path.join(bingo_root, TEMPLATE_FILENAME)
     )

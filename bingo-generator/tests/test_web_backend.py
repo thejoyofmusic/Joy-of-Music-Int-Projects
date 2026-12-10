@@ -338,7 +338,7 @@ def test_clue_sync_retains_legacy_ids_and_only_draws_current_questions(tmp_path)
     from app.database import Base
     from app.seed import seed_bingo_questions
     from app.main import random_board
-    from conftest import BINGO_ROOT
+    from conftest import BINGO_RESOURCES
 
     isolated = create_engine(f"sqlite:///{tmp_path / 'pool.db'}")
     Base.metadata.create_all(isolated)
@@ -352,12 +352,12 @@ def test_clue_sync_retains_legacy_ids_and_only_draws_current_questions(tmp_path)
         db.commit()
         legacy_id, shared_id = legacy.id, shared.id
 
-        assert seed_bingo_questions(db, BINGO_ROOT) == 99
+        assert seed_bingo_questions(db, BINGO_RESOURCES) == 99
         assert db.get(BingoQuestionList, legacy_id).text == "A legacy clue used on an older sheet"
         assert not db.get(BingoQuestionList, legacy_id).active
         assert db.get(BingoQuestionList, shared_id).active
         assert db.query(BingoQuestionList).filter_by(active=True).count() == 100
-        assert seed_bingo_questions(db, BINGO_ROOT) == 0
+        assert seed_bingo_questions(db, BINGO_RESOURCES) == 0
         questions, _, error = random_board(db)
         assert error is None
         assert len(set(questions)) == 24

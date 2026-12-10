@@ -11,11 +11,11 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from app.database import PROJECT_ROOT
 from app.models import BingoQuestionList, MultipleChoiceQuestionList
 from app.word_templates import (
     CONCERT_LIST_FILENAME,
     MCQ_LIST_FILENAME,
+    RESOURCE_DIR,
     parse_concert_clues,
     parse_mcqs,
 )
@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 def seed_bingo_questions(db: Session, bingo_root: Path | None = None) -> int:
     """Sync the current clue source without changing IDs used by existing sheets."""
-    source = (bingo_root or PROJECT_ROOT) / CONCERT_LIST_FILENAME
+    source = (bingo_root or RESOURCE_DIR) / CONCERT_LIST_FILENAME
     if not source.is_file():
         logger.warning("Clue source not found, skipping clue seed: %s", source)
         return 0
@@ -58,7 +58,7 @@ def seed_multiple_choice_questions(db: Session, bingo_root: Path | None = None) 
     if db.query(MultipleChoiceQuestionList).count() > 0:
         return 0
 
-    source = (bingo_root or PROJECT_ROOT) / MCQ_LIST_FILENAME
+    source = (bingo_root or RESOURCE_DIR) / MCQ_LIST_FILENAME
     if not source.is_file():
         logger.warning("MCQ source not found, skipping MCQ seed: %s", source)
         return 0
