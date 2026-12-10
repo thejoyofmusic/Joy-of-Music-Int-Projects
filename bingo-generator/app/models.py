@@ -206,6 +206,17 @@ class BingoSheet(Base):
 
     # Gmail account allowed to play this sheet; NULL means admin-only.
     assigned_email = Column(String, index=True, nullable=True)
+    assigned_at = Column(DateTime, nullable=True)
+    teacher_name = Column(String, nullable=True)
+    archived_at = Column(DateTime, nullable=True)
+
+    @property
+    def assigned_date(self) -> str:
+        if self.assigned_at is None:
+            return ""
+        return self.assigned_at.replace(tzinfo=timezone.utc).astimezone(
+            ZoneInfo("America/Los_Angeles")
+        ).date().isoformat()
 
     # Tile marks and the C3 solution are saved independently.
     opens_at = Column(DateTime, nullable=True)

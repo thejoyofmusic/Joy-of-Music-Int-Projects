@@ -620,7 +620,7 @@ def test_admin_sheet_detail_and_docx_export(client):
     page = client.get(f"/admin/sheet/{sheet.sheet_id}")
     assert page.status_code == 200
     assert "Detail Student" in page.text
-    assert "Download .docx" in page.text
+    assert "Word (.docx)" in page.text
     assert 'onclick="window.print()"' in page.text
     assert page.text.count('class="cell clue"') == GRID_CELL_COUNT
 

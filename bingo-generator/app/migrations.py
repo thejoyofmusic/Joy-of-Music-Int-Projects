@@ -265,6 +265,15 @@ MIGRATIONS: tuple[Migration, ...] = (
             "ALTER TABLE bingo_sheet ADD COLUMN progress_updated_at TIMESTAMP",
         ),
     ),
+    Migration(
+        version=19,
+        name="sheet_assignment_tracking",
+        statements=(
+            "ALTER TABLE bingo_sheet ADD COLUMN assigned_at TIMESTAMP",
+            "ALTER TABLE bingo_sheet ADD COLUMN teacher_name VARCHAR",
+            "ALTER TABLE bingo_sheet ADD COLUMN archived_at TIMESTAMP",
+        ),
+    ),
 )
 
 

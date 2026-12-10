@@ -3,6 +3,7 @@
 {% block admin_navigation %}{% endblock %}
 {% block content %}
 <style>
+{% include "_download_menu_styles.html" %}
 .sheet-heading,.sheet-tools,.selection-tools { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .sheet-heading { margin:18px 0; }
 .sheet-heading .hint { margin:6px 0 0; }
@@ -55,9 +56,22 @@
 </style>
 <p class="no-print"><a href="/admin">← Admin console</a></p>
 <div class="sheet-heading">
-    <div><h1>Bingo Sheet {{ sheet.sheet_id }}</h1><p class="hint">{{ sheet.student_name }} · {{ sheet.assigned_email or 'Unassigned' }}</p></div>
+    <div><h1>Bingo Sheet {{ sheet.sheet_id }}</h1><p class="hint">{{ sheet.student_name }} · {{ sheet.assigned_email or 'Unassigned' }}{% if sheet.archived_at %} · Archived{% endif %}</p>
+    {% if sheet.assigned_date or sheet.teacher_name %}
+    <p class="hint">{% if sheet.assigned_date %}Assigned {{ sheet.assigned_date }} (Pacific){% endif %}{% if sheet.assigned_date and sheet.teacher_name %} · {% endif %}{{ sheet.teacher_name or '' }}</p>
+    {% endif %}
+    <form class="no-print" method="post" action="/admin/sheets/manage">
+        <input type="hidden" name="sheet_ids" value="{{ sheet.sheet_id }}">
+        <button class="btn secondary" name="action" value="{{ 'restore' if sheet.archived_at else 'archive' }}">{{ 'Restore sheet' if sheet.archived_at else 'Archive sheet' }}</button>
+    </form></div>
     <div class="actions no-print">
-        <a class="btn secondary" href="/sheet/{{ sheet.sheet_id }}/download">Download .docx</a>
+        <details class="download-dropdown">
+            <summary class="btn secondary">Download</summary>
+            <div class="download-dropdown-menu">
+                <a href="/admin/sheet/{{ sheet.sheet_id }}/pdf">PDF (.pdf)</a>
+                <a href="/sheet/{{ sheet.sheet_id }}/download">Word (.docx)</a>
+            </div>
+        </details>
         <a class="btn secondary" href="/admin/sheet/{{ sheet.sheet_id }}/duplicate">Duplicate sheet</a>
         <button class="btn secondary" type="button" onclick="window.print()">Print</button>
     </div>
