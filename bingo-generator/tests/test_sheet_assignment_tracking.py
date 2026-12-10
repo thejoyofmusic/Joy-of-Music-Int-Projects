@@ -5,11 +5,12 @@ from tests.test_admin_progress import make_sheet
 from tests.test_question_bank import bank
 
 
-def add_unassigned_sheet(sessions, sheet_id):
+def add_unassigned_sheet(sessions, sheet_id, assigned_email=None):
     with sessions() as db:
         source = db.query(BingoSheet).filter_by(sheet_id="CB-EVALUATE").one()
         db.add(BingoSheet(
             sheet_id=sheet_id, student_name="Unassigned sheet", parent_name="",
+            assigned_email=assigned_email,
             parent_email="", parent_whatsapp="", question_list=source.question_list,
             multiple_choice_question_id=source.multiple_choice_question_id,
         ))
@@ -94,3 +95,22 @@ def test_archive_preserves_progress_and_excludes_sheets_from_auto_assignment(ban
         assert sheets["CB-EVALUATE"].marked == ["A1", "A2", "C3"]
     client.cookies.set(auth.SESSION_COOKIE_NAME, session_cookie_value("student@example.com"))
     assert client.get("/dashboard/sheet/CB-EVALUATE").status_code == 200
+
+
+def test_auto_assign_includes_blank_legacy_emails(bank):
+    client, sessions = bank
+    make_sheet(sessions)
+    add_unassigned_sheet(sessions, "CB-EMPTY", "")
+    add_unassigned_sheet(sessions, "CB-WHITESPACE", " \t ")
+    listing = client.get("/admin?assignment=unassigned")
+    assert "CB-EMPTY" in listing.text and "CB-WHITESPACE" in listing.text
+
+    result = client.post("/admin/sheets/auto-assign", data={
+        "emails": "first@example.com, second@example.com",
+    })
+    assert "Assigned 2 bingo sheets." in result.text
+    with sessions() as db:
+        sheets = {sheet.sheet_id: sheet for sheet in db.query(BingoSheet)}
+        assert sheets["CB-EMPTY"].assigned_email == "first@example.com"
+        assert sheets["CB-WHITESPACE"].assigned_email == "second@example.com"
+        assert sheets["CB-EVALUATE"].assigned_email == "student@example.com"

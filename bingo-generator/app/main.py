@@ -1646,7 +1646,8 @@ async def admin_auto_assign_sheets(request: Request, db: Session = Depends(get_d
         return error_page(request, "Enter between 1 and 100 distinct email addresses.", 422, user=user)
 
     available = db.query(BingoSheet).filter(
-        BingoSheet.assigned_email.is_(None), BingoSheet.archived_at.is_(None)
+        func.trim(func.coalesce(BingoSheet.assigned_email, ""), " \t\n\r\v\f") == "",
+        BingoSheet.archived_at.is_(None),
     )
     sheets = available.order_by(BingoSheet.id).limit(len(emails)).all()
     if len(sheets) < len(emails):
