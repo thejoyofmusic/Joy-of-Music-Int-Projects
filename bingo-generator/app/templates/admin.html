@@ -32,19 +32,25 @@
         .student-options { margin-top: 12px; font-size: 13px; }
         .student-options summary { cursor: pointer; }
         .student-options form { margin-top: 8px; }
-        .management-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
-        .management-tools .panel { flex: 1 1 230px; min-width: 0; margin: 0; }
-        .management-tools summary { font-size: 14px; font-weight: 600; cursor: pointer; }
-        .management-tools .tool-content { margin-top: 14px; padding-top: 14px; border-top: 1px solid #d9e2ec; }
-        .search { display: grid; gap: 14px; }
-        .search-row, .bulk-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-        .search-row input { flex: 1 1 230px; min-width: 0; }
-        .search-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); gap: 10px; }
-        .search-filters .field { margin: 0; }
-        .search-filters input, .search-filters select { width: 100%; min-width: 0; }
-        #clear-search[hidden] { display: none; }
-        .search .meta { color: #526b82; }
+        .search-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+        .search-tools .btn { padding: 7px 10px; white-space: nowrap; }
+        .tool-dialog { width: min(540px, calc(100% - 32px)); max-height: calc(100% - 32px); padding: 20px; border: 1px solid #d9e2ec; border-radius: 10px; color: #243b53; }
+        .tool-dialog::backdrop { background: #14233259; }
+        .tool-dialog h2 { margin: 0 0 14px; font-size: 18px; }
+        .tool-dialog .row-actions { justify-content: flex-end; }
+        @media (max-width: 740px) {
+            .search-tools { width: 100%; }
+        }
+        .search { display: grid; gap: 10px; padding: 12px; margin-bottom: 12px; }
+        .search-row, .bulk-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .search-row input { flex: 1 1 210px; min-width: 0; }
+        .filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); gap: 10px; }
+        .filter-fields .field { margin: 0; }
+        .filter-fields input, .filter-fields select { width: 100%; min-width: 0; }
+        .results-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: #526b82; }
+        .results-summary label { display: flex; align-items: center; gap: 6px; }
         #students-heading { font-size: 16px; margin-bottom: 12px; }
+        [hidden] { display: none !important; }
         .table-wrap { overflow-x: auto; border: 1px solid #d9e2ec; border-radius: 8px; }
         table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 720px; }
         thead th {
@@ -67,9 +73,11 @@
         .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
         .sheet-select { width:34px; padding-right:0; }
         input[type=checkbox] { accent-color:#0066cc; width:16px; height:16px; cursor:pointer; }
-        .bulk-download { display: grid; gap: 12px; }
+        .bulk-download { padding: 12px; margin-bottom: 12px; }
         .bulk-row label { display: flex; align-items: center; gap: 6px; }
-        .bulk-assignment { border-top: 1px solid #d9e2ec; padding-top: 12px; }
+        .bulk-assignment > summary { cursor: pointer; }
+        .bulk-assignment[open] { flex-basis: 100%; }
+        .bulk-assignment .bulk-row { padding-top: 12px; }
         .bulk-assignment label { flex: 1 1 180px; flex-wrap: wrap; }
         .bulk-assignment input { flex: 1; min-width: 0; width: 100%; }
         .bulk-download button:disabled { opacity: .45; cursor: default; }
@@ -88,13 +96,8 @@
         .progress-meter progress { width:76px; height:7px; accent-color:#0066cc; }
         .progress-caption { display:block; color:#627d98; font-size:11px; margin-top:4px; white-space:nowrap; }
         .updated-cell { min-width:125px; max-width:150px; color:#627d98; font-size:12px; line-height:1.5; }
-        .csv-import > summary { font-size:16px; font-weight:600; cursor:pointer; color:#243b53; }
-        .csv-import > summary:focus-visible { outline:2px solid #9fb3c8; outline-offset:5px; border-radius:3px; }
-        .csv-import-content { border-top:1px solid #edf2f7; margin-top:14px; padding-top:14px; }
-        .csv-import-content form { max-width:540px; }
-        .csv-import-content input[type=file] { font-family:inherit; padding:6px; color:#526b82; }
-        .csv-import-content input[type=file]::file-selector-button { font-family:inherit; font-size:12px; font-weight:600; color:#0066cc; background:#f0f6ff; border:1px solid #cbddef; border-radius:4px; padding:7px 12px; margin-right:10px; cursor:pointer; }
-        .csv-import-content #csv-help { margin:6px 0 0; }
+        #student-csv { width: 100%; }
+        #csv-help { margin: 6px 0 0; }
         .generate-dialog { width: min(420px, calc(100% - 32px)); padding: 24px; border: 1px solid #d9e2ec; border-radius: 12px; color: #243b53; }
         .generate-dialog::backdrop { background: rgba(20, 35, 50, .35); }
         .generate-dialog h2 { margin: 0 0 8px; font-size: 19px; }
@@ -126,73 +129,6 @@
         </div>
         {% endif %}
 
-        <div class="management-tools">
-            <details class="panel">
-                <summary>Add a student</summary>
-                <form class="tool-content" method="post" action="/admin/students">
-                    <div class="field-grid">
-                        <div class="field">
-                            <label for="new_email">Student's Google email</label>
-                            <input type="email" id="new_email" name="email" required placeholder="student@gmail.com">
-                        </div>
-                        <div class="field">
-                            <label for="new_student_name">Student name</label>
-                            <input type="text" id="new_student_name" name="student_name" maxlength="120">
-                        </div>
-                        <div class="field">
-                            <label for="new_parent_name">Parent name</label>
-                            <input type="text" id="new_parent_name" name="parent_name" maxlength="120">
-                        </div>
-                        <div class="field">
-                            <label for="new_parent_email">Parent email</label>
-                            <input type="email" id="new_parent_email" name="parent_email">
-                        </div>
-                        <div class="field">
-                            <label for="new_parent_whatsapp">Parent WhatsApp</label>
-                            <input type="tel" id="new_parent_whatsapp" name="parent_whatsapp">
-                        </div>
-                    </div>
-                    <div class="row-actions">
-                        <button type="submit" class="btn">Add student</button>
-                    </div>
-                </form>
-            </details>
-
-            <details class="panel csv-import">
-                <summary>Import students from CSV</summary>
-                <div class="csv-import-content">
-                    <p class="hint">Upload a CSV to add several students. Only email is required; duplicate emails are skipped.</p>
-                    <form method="post" action="/admin/students/import" enctype="multipart/form-data">
-                        <div class="field">
-                            <label for="student-csv">Student CSV</label>
-                            <input type="file" id="student-csv" name="file" accept=".csv,text/csv" required aria-describedby="csv-help">
-                            <p class="hint" id="csv-help">Use the template for student and parent details.</p>
-                        </div>
-                        <div class="row-actions">
-                            <button class="btn" type="submit">Import students</button>
-                            <a class="btn secondary" href="/admin/students/import-template">Download CSV template</a>
-                        </div>
-                    </form>
-                </div>
-            </details>
-
-            <details class="panel">
-                <summary>Auto-assign unassigned sheets</summary>
-                <form method="post" action="/admin/sheets/auto-assign" class="field-grid tool-content">
-                    <div class="field">
-                        <label for="auto-emails">Student emails</label>
-                        <textarea id="auto-emails" name="emails" rows="4" required></textarea>
-                        <p class="hint">Enter up to 100 emails, separated by commas or new lines. Each email gets one active unassigned sheet, oldest first.</p>
-                    </div>
-                    <div class="field">
-                        <label for="auto-teacher">Teacher name (optional)</label>
-                        <input id="auto-teacher" name="teacher_name" maxlength="120">
-                    </div>
-                    <div><button class="btn" type="submit">Auto-assign sheets</button></div>
-                </form>
-            </details>
-        </div>
-
         {% if affected and sheet_action in ['assign', 'archive', 'restore'] %}
         <div class="notice" role="status">{{ {'assign': 'Assigned', 'archive': 'Archived', 'restore': 'Restored'}[sheet_action] }} {{ affected }} bingo sheet{{ '' if affected == 1 else 's' }}.</div>
         {% endif %}
@@ -201,8 +137,13 @@
                 <input type="search" name="q" value="{{ query }}" placeholder="Name, email, WhatsApp or sheet ID" aria-label="Search students and bingo sheets" autocomplete="off">
                 <button type="submit" class="btn">Search</button>
                 <button type="button" class="btn secondary" id="clear-search" {% if not query %}hidden{% endif %}>Clear</button>
+                <div class="search-tools" role="group" aria-label="Student and sheet actions">
+                    <button type="button" class="btn subtle" data-tool-dialog="add-student-dialog" aria-haspopup="dialog">Add student</button>
+                    <button type="button" class="btn subtle" data-tool-dialog="import-csv-dialog" aria-haspopup="dialog">Import CSV</button>
+                    <button type="button" class="btn subtle" data-tool-dialog="auto-assign-dialog" aria-haspopup="dialog">Auto-assign</button>
+                </div>
             </div>
-            <div class="search-filters">
+            <div class="filter-fields">
                 <div class="field">
                     <label for="progress-filter">Progress</label>
                     <select id="progress-filter" name="progress">
@@ -244,8 +185,78 @@
                     </select>
                 </div>
             </div>
-            <span id="search-summary" class="meta" role="status">{{ accounts|length }} student{{ '' if accounts|length == 1 else 's' }} · {{ matched }} sheet{{ '' if matched == 1 else 's' }}</span>
+            <div class="results-summary">
+                <span id="search-summary" class="meta" role="status">{{ accounts|length }} student{{ '' if accounts|length == 1 else 's' }} · {{ matched }} sheet{{ '' if matched == 1 else 's' }}</span>
+                <label id="select-visible-control"><input type="checkbox" id="select-visible-sheets"> Select visible sheets</label>
+            </div>
         </form>
+
+        <dialog class="tool-dialog" id="add-student-dialog" aria-labelledby="add-student-title">
+            <h2 id="add-student-title">Add student</h2>
+            <form method="post" action="/admin/students">
+    <div class="field-grid">
+        <div class="field">
+            <label for="new_email">Student's Google email</label>
+            <input type="email" id="new_email" name="email" required placeholder="student@gmail.com">
+        </div>
+        <div class="field">
+            <label for="new_student_name">Student name</label>
+            <input type="text" id="new_student_name" name="student_name" maxlength="120">
+        </div>
+        <div class="field">
+            <label for="new_parent_name">Parent name</label>
+            <input type="text" id="new_parent_name" name="parent_name" maxlength="120">
+        </div>
+        <div class="field">
+            <label for="new_parent_email">Parent email</label>
+            <input type="email" id="new_parent_email" name="parent_email">
+        </div>
+        <div class="field">
+            <label for="new_parent_whatsapp">Parent WhatsApp</label>
+            <input type="tel" id="new_parent_whatsapp" name="parent_whatsapp">
+        </div>
+    </div>
+    <div class="row-actions">
+                    <button type="button" class="btn subtle" data-close-tool>Cancel</button>
+        <button type="submit" class="btn">Add student</button>
+    </div>
+</form>
+        </dialog>
+
+        <dialog class="tool-dialog" id="import-csv-dialog" aria-labelledby="import-csv-title">
+            <h2 id="import-csv-title">Import students from CSV</h2>
+            <form method="post" action="/admin/students/import" enctype="multipart/form-data">
+    <div class="field">
+        <label for="student-csv">Student CSV</label>
+        <input type="file" id="student-csv" name="file" accept=".csv,text/csv" required aria-describedby="csv-help">
+        <p class="hint" id="csv-help">Only email is required. Duplicate emails are skipped.</p>
+    </div>
+    <div class="row-actions">
+                    <button type="button" class="btn subtle" data-close-tool>Cancel</button>
+        <button class="btn" type="submit">Import students</button>
+        <a class="btn secondary" href="/admin/students/import-template">Download CSV template</a>
+    </div>
+</form>
+        </dialog>
+
+        <dialog class="tool-dialog" id="auto-assign-dialog" aria-labelledby="auto-assign-title">
+            <h2 id="auto-assign-title">Auto-assign sheets</h2>
+            <form method="post" action="/admin/sheets/auto-assign">
+    <div class="field">
+        <label for="auto-emails">Student emails</label>
+        <textarea id="auto-emails" name="emails" rows="4" required></textarea>
+        <p class="hint">Enter up to 100 emails, separated by commas or new lines. Each email gets one active unassigned sheet, oldest first.</p>
+    </div>
+    <div class="field">
+        <label for="auto-teacher">Teacher name (optional)</label>
+        <input id="auto-teacher" name="teacher_name" maxlength="120">
+    </div>
+    <div class="row-actions">
+                    <button type="button" class="btn subtle" data-close-tool>Cancel</button>
+                    <button class="btn" type="submit">Auto-assign sheets</button>
+                </div>
+</form>
+        </dialog>
 
         {% macro draft_list(drafts) %}
             {% if drafts %}
@@ -281,7 +292,7 @@
                 <tbody>
                     {% for row in sheets %}
                     <tr>
-                        <td class="sheet-select"><input class="download-sheet-checkbox" type="checkbox" form="bulk-download-form" name="sheet_ids" value="{{ row.sheet_id }}" aria-label="Select sheet {{ row.sheet_id }}"></td>
+                        <td class="sheet-select"><input class="download-sheet-checkbox" data-archived="{{ 'yes' if row.archived_at else 'no' }}" type="checkbox" form="bulk-download-form" name="sheet_ids" value="{{ row.sheet_id }}" aria-label="Select sheet {{ row.sheet_id }}"></td>
                         <td class="sid">{{ row.sheet_id }}{% if row.archived_at %}<br><span class="hint">Archived</span>{% endif %}</td>
                         <td>{{ row.assigned_email or 'Unassigned' }}</td>
                         <td>{{ row.assigned_date or ('Unknown' if row.assigned_email else '—') }}</td>
@@ -331,10 +342,10 @@
         </div>
         {% endmacro %}
 
-        <form id="bulk-download-form" class="bulk-download panel" method="post" action="/admin/sheets/download">
+        <form id="bulk-download-form" class="bulk-download panel" hidden method="post" action="/admin/sheets/download">
             <div class="bulk-row">
-                <label><input type="checkbox" id="select-visible-sheets"> Select visible sheets</label>
                 <span id="download-count" role="status" aria-live="polite">0 selected</span>
+                <button type="button" class="btn subtle" id="clear-sheet-selection">Clear selection</button>
                 <details class="download-dropdown" id="bulk-download-menu" inert>
                     <summary class="btn secondary" id="download-selected" aria-disabled="true">Download selected</summary>
                     <div class="download-dropdown-menu">
@@ -344,11 +355,14 @@
                 </details>
                 <button type="submit" class="btn secondary selected-action" formaction="/admin/sheets/manage" name="action" value="archive" formnovalidate disabled>Archive selected</button>
                 <button type="submit" class="btn secondary selected-action" formaction="/admin/sheets/manage" name="action" value="restore" formnovalidate disabled>Restore selected</button>
-            </div>
-            <div class="bulk-row bulk-assignment">
-                <label>Student email <input type="email" name="assigned_email" autocomplete="off"></label>
-                <label>Teacher name <input name="teacher_name" maxlength="120" placeholder="Optional"></label>
-                <button type="submit" class="btn selected-action" formaction="/admin/sheets/manage" name="action" value="assign" disabled>Assign selected</button>
+                <details class="bulk-assignment" id="bulk-assignment">
+                    <summary class="btn secondary">Assign sheets</summary>
+                    <div class="bulk-row">
+                        <label>Student email <input type="email" name="assigned_email" autocomplete="off"></label>
+                        <label>Teacher name <input name="teacher_name" maxlength="120" placeholder="Optional"></label>
+                        <button type="submit" class="btn selected-action" formaction="/admin/sheets/manage" name="action" value="assign" disabled>Assign selected</button>
+                    </div>
+                </details>
             </div>
         </form>
         <div id="sheet-results">
@@ -517,12 +531,24 @@
         const selectVisibleSheets = document.getElementById('select-visible-sheets');
         function updateDownloadSelection() {
             const boxes = [...document.querySelectorAll('.download-sheet-checkbox')];
-            const count = boxes.filter(box => box.checked).length;
-            document.getElementById('download-count').textContent = count + ' selected';
+            const selected = boxes.filter(box => box.checked);
+            const count = selected.length;
+            const hasActive = selected.some(box => box.dataset.archived === 'no');
+            const hasArchived = selected.some(box => box.dataset.archived === 'yes');
+            const assignment = document.getElementById('bulk-assignment');
+            document.getElementById('select-visible-control').hidden = boxes.length < 2;
+            bulkDownloadForm.hidden = count === 0;
+            document.getElementById('download-count').textContent =
+                count > 100 ? count + ' selected · select up to 100' : count + ' selected';
             const unavailable = count === 0 || count > 100;
-            bulkDownloadForm.querySelectorAll('.selected-action').forEach(button => {
-                button.disabled = unavailable;
-            });
+            for (const button of bulkDownloadForm.querySelectorAll('.selected-action')) {
+                const action = button.value;
+                const eligible = action === 'archive' ? hasActive : action === 'restore' ? hasArchived : hasActive && !hasArchived;
+                button.disabled = unavailable || !eligible;
+                button.hidden = action !== 'assign' && !eligible;
+            }
+            assignment.hidden = !hasActive || hasArchived || unavailable;
+            if (assignment.hidden) assignment.open = false;
             document.getElementById('download-selected').setAttribute('aria-disabled', String(unavailable));
             const menu = document.getElementById('bulk-download-menu');
             menu.toggleAttribute('inert', unavailable);
@@ -537,6 +563,19 @@
         document.addEventListener('change', event => {
             if (event.target.matches('.download-sheet-checkbox')) updateDownloadSelection();
         });
+        document.getElementById('clear-sheet-selection').addEventListener('click', () => {
+            const firstSelected = document.querySelector('.download-sheet-checkbox:checked');
+            document.querySelectorAll('.download-sheet-checkbox:checked').forEach(box => { box.checked = false; });
+            updateDownloadSelection();
+            (selectVisibleSheets.closest('label').hidden ? firstSelected : selectVisibleSheets)?.focus();
+        });
+        updateDownloadSelection();
+        document.getElementById('bulk-assignment').addEventListener('keydown', event => {
+            if (event.key !== 'Enter' || !event.target.matches('input')) return;
+            event.preventDefault();
+            const assignButton = event.currentTarget.querySelector('button[type="submit"]');
+            if (!assignButton.disabled) bulkDownloadForm.requestSubmit(assignButton);
+        });
         bulkDownloadForm.addEventListener('submit', event => {
             document.getElementById('bulk-download-menu').open = false;
             const count = document.querySelectorAll('.download-sheet-checkbox:checked').length;
@@ -547,6 +586,12 @@
         });
     </script>
     <script>
+        document.querySelectorAll('[data-tool-dialog]').forEach(button => {
+            const dialog = document.getElementById(button.dataset.toolDialog);
+            button.addEventListener('click', () => dialog.showModal());
+            dialog.querySelector('[data-close-tool]').addEventListener('click', () => dialog.close());
+        });
+
         const searchForm = document.getElementById('admin-search');
         const searchInput = searchForm.elements.q;
         const clearSearch = document.getElementById('clear-search');
