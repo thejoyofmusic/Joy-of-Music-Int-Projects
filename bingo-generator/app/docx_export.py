@@ -1,11 +1,4 @@
-"""Render a stored bingo sheet as the printable .docx from the reference template.
-
-The Word layout (fonts, logos, 6x6 grid, "I Heard" table, MCQ page) is owned by
-``input_reference_bingo_sheet.docx``. ``carnatic_bingo_generator.build_bingo_docx``
-fills that template, so the download reuses it instead of duplicating the layout
-logic. The only difference is the destination: the web app writes to memory and
-streams the bytes back, while the CLI writes a file.
-"""
+"""Render a stored bingo sheet using the bundled Word template."""
 
 from __future__ import annotations
 
@@ -13,6 +6,7 @@ from io import BytesIO
 from typing import Any, Sequence
 
 from app.models import BingoSheet
+from app.word_templates import build_bingo_docx, get_template_path
 
 
 def render_sheet_docx(
@@ -25,8 +19,6 @@ def render_sheet_docx(
     ``clue_texts`` must be the 24 clues in board order (A1..E5, skipping C3) and
     ``mcq`` must provide the keys ``question``, ``options`` and ``answer``.
     """
-    from carnatic_bingo_generator import build_bingo_docx, get_template_path
-
     buffer = BytesIO()
     build_bingo_docx(
         sheet_number=sheet.id,

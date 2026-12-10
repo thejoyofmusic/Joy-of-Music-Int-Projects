@@ -1,8 +1,9 @@
+from io import BytesIO
+
 from docx import Document
 
-from carnatic_bingo_generator import GRID_LABELS, parse_mcqs, parse_concert_clues
+from app.word_templates import GRID_LABELS, build_bingo_docx, get_template_path, parse_concert_clues, parse_mcqs
 from conftest import CONCERT_DOCX, MCQ_DOCX
-from carnatic_bingo_generator import generate_sheet
 
 
 def _bingo_grid_table(doc):
@@ -25,10 +26,13 @@ def _i_heard_labels(doc):
     return labels
 
 
-def test_generate_docx_structure(env_isolated, tmp_state_file, tmp_output_dir, bingo_root):
+def test_generate_docx_structure():
     mcqs = parse_mcqs(str(MCQ_DOCX))
-    entry = generate_sheet(state_path=tmp_state_file, output_dir=tmp_output_dir)
-    doc = Document(entry["path"])
+    clues = parse_concert_clues(str(CONCERT_DOCX))
+    output = BytesIO()
+    build_bingo_docx(1, clues, list(range(24)), mcqs[0], output, get_template_path())
+    output.seek(0)
+    doc = Document(output)
 
     subtitles = [p.text for p in doc.paragraphs if "Bingo Sheet #" in p.text]
     assert any("Bingo Sheet #1" in t for t in subtitles)

@@ -1,6 +1,6 @@
 from conftest import MCQ_DOCX
 
-from carnatic_bingo_generator import EXPECTED_MCQS, parse_mcqs
+from app.word_templates import EXPECTED_MCQS, parse_mcqs
 
 
 def test_parse_mcqs_structure(bingo_root):

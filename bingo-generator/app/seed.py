@@ -1,10 +1,5 @@
 """Seed the global question pools from the authoring .docx files.
 
-The clue list and MCQ list live in Word documents (``input_bingo_questions.docx``
-and ``input_multiple_choice_Q&A.docx``). ``carnatic_bingo_generator`` already
-parses those files with python-docx, so the web backend reuses the same parser to
-keep the CLI and the app in sync.
-
 Clues are synchronized by text while retaining older records and app-managed edits.
 MCQs are inserted only when their table is empty.
 """
@@ -18,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.database import PROJECT_ROOT
 from app.models import BingoQuestionList, MultipleChoiceQuestionList
-from carnatic_bingo_generator import (
+from app.word_templates import (
     CONCERT_LIST_FILENAME,
     MCQ_LIST_FILENAME,
     parse_concert_clues,
