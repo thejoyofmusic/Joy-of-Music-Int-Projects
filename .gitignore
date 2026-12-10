@@ -1,5 +1,16 @@
+# Local development files
 .DS_Store
 .venv/
 .pytest_cache/
 __pycache__/
 *.pyc
+
+# Local app settings and student data
+.env
+.env.*
+!.env.example
+
+local-backups/
+bingo_sheets.db
+bingo_sheets.db-wal
+bingo_sheets.db-shm

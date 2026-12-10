@@ -2,42 +2,21 @@
 
 Automates printable Carnatic concert bingo sheets for The Joy of Music.
 
-## Invoke in Cursor / Claude
-
-Project skill: **`.cursor/skills/bingo-generator/`** (mirrored in `.claude/skills/bingo-generator/`).
-
-```text
-/bingo-generator
-```
-
-Or say: “make me a new bingo sheet”.
-
-## Developer Quick start
+## Run the web app
 
 Requires **Python 3.10+**.
-
-If you want to run this manually you can use the following commands:
 
 ```bash
 cd bingo-generator
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python carnatic_bingo_generator.py
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m app.setup_db
+.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Layout and static content come from `input_reference_bingo_sheet.docx` (edit in Word for formatting). Clues come from `input_bingo_questions.docx`; MCQs from `input_multiple_choice_Q&A.docx`.
-
-### Web app (FastAPI)
-
-```bash
-cd bingo-generator
-python3 -m pip install -r requirements.txt
-cp .env.example .env         # then add your Google OAuth credentials + admin email
-python3 -m app.setup_db      # apply migrations + seed clues/MCQs into bingo_sheets.db
-python3 -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-- Data lives in SQLite (`bingo_sheets.db`); override with `BINGO_DATABASE_URL`.
+- Setup creates and seeds the local SQLite database (`bingo_sheets.db`). Use
+  `BINGO_DATABASE_URL` to select another database. Live student records and
+  local backups stay out of Git.
 - Models: `app/models.py`, schemas: `app/schemas.py`, migrations: `app/migrations.py`.
 - `GET /sheet/{sheet_id}` shows a board and `GET /sheet/{sheet_id}/download` returns the printable `.docx` filled from the reference template.
 
@@ -154,7 +133,11 @@ are excluded when reading clues. Each generated board draws 24 distinct clues.
 On startup, the app synchronizes the current source list and retains older
 clue records for sheets that already reference them.
 
-### Reference template (`input_reference_bingo_sheet.docx`)
+### Word files in `resources/`
+
+The question and multiple-choice documents seed the database.
+
+The printable layout comes from `input_reference_bingo_sheet.docx`.
 
 The generator **copies** this file for every new sheet, then only replaces:
 
@@ -168,22 +151,12 @@ Everything else in the template carries through: fonts, margins, logos, colors, 
 
 **Requires code change:** different table sizes (e.g. not 6×6 grid, not 12×2 "I Heard", not 1×1 MCQ cell), different cell labels, or a different number of clues/MCQs.
 
-Output: `completed-bingo-sheets/Carnatic_Bingo_Sheet_001.docx`, `002.docx`, …
-
 ## Tests
 
 ```bash
 .venv/bin/python -m pytest tests/ -v
 ```
 
-Tests use temporary state/output paths and do not modify production `bingo_state.json`.
-
-## State
-
-`bingo_state.json` tracks sheet number, clue permutations, MCQ rotation, and every generated file.
-
-## Specs
-
-See `docs/specs/001-carnatic-bingo-generator/`.
+Tests run against a temporary database.
 
 Admins can delete questions from the question bank after confirming. Deleted questions stay off future draws; existing sheets and saved drafts retain their original questions.
